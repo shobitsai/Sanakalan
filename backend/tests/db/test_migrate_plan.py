@@ -4,18 +4,21 @@ import pytest
 
 from app.db.migrate import PartialSchemaError, Plan, plan_migration
 from app.db.sql.engine import to_async_url
-from app.db.sql.schema import BASELINE_REVISION, MANAGED_TABLES, expected_revision
+from app.db.sql.schema import BASELINE_REVISION, BASELINE_TABLES, MANAGED_TABLES, expected_revision
 
-APP_TABLES = {"workspace_sessions", "chat_messages", "document_versions"}
+APP_TABLES = {"workspace_sessions", "chat_messages", "document_versions"}  # the raw-SQL schema
+WORKFLOW_TABLES = {"workflow_runs", "decisions", "validation_results"}  # added by 0002
 OTHER_TABLES = {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations", "sessions"}
 
 
 def test_managed_tables_are_exactly_the_app_tables():
-    assert MANAGED_TABLES == APP_TABLES
+    assert BASELINE_TABLES == APP_TABLES
+    assert MANAGED_TABLES == APP_TABLES | WORKFLOW_TABLES
 
 
-def test_baseline_is_the_newest_revision_for_now():
-    assert expected_revision() == BASELINE_REVISION == "0001"
+def test_migrations_build_on_the_baseline():
+    assert BASELINE_REVISION == "0001"
+    assert expected_revision() == "0002"
 
 
 @pytest.mark.parametrize("tables, plan", [

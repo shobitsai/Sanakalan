@@ -23,7 +23,7 @@ from app.db.migrate import Plan, migrate
 from app.db.models import Session
 from app.db.sql.engine import to_async_url
 from app.db.sql.repository import SqlRepository
-from app.db.sql.schema import BASELINE_REVISION, MANAGED_TABLES, SchemaNotCurrentError, alembic_config
+from app.db.sql.schema import MANAGED_TABLES, SchemaNotCurrentError, alembic_config, expected_revision
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL not set")
@@ -91,7 +91,7 @@ def scratch_db():
 def test_empty_database_is_built_from_migrations_and_can_go_down_and_up(scratch_db):
     assert migrate(scratch_db) is Plan.UPGRADE
     assert MANAGED_TABLES <= asyncio.run(_tables(scratch_db))
-    assert asyncio.run(_scalar(scratch_db, "SELECT version_num FROM alembic_version")) == BASELINE_REVISION
+    assert asyncio.run(_scalar(scratch_db, "SELECT version_num FROM alembic_version")) == expected_revision()
 
     config = alembic_config(scratch_db)
     command.downgrade(config, "base")
@@ -112,7 +112,7 @@ def test_pre_migration_database_is_stamped_and_keeps_its_data(scratch_db):
     ))
     assert migrate(scratch_db) is Plan.STAMP_THEN_UPGRADE
     assert asyncio.run(_scalar(scratch_db, "SELECT title FROM workspace_sessions WHERE id = 's1'")) == "Kept"
-    assert asyncio.run(_scalar(scratch_db, "SELECT version_num FROM alembic_version")) == BASELINE_REVISION
+    assert asyncio.run(_scalar(scratch_db, "SELECT version_num FROM alembic_version")) == expected_revision()
     command.check(alembic_config(scratch_db))  # the old schema is identical to the baseline
 
 

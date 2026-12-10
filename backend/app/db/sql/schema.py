@@ -24,6 +24,8 @@ ALEMBIC_DIR = BACKEND_DIR / "alembic"
 
 # Revision that matches the original raw-SQL schema (databases created before migrations).
 BASELINE_REVISION = "0001"
+# Tables the original raw-SQL schema created (what a pre-migration database holds).
+BASELINE_TABLES = frozenset({"workspace_sessions", "chat_messages", "document_versions"})
 # Tables this app owns; everything else (LangGraph checkpoints, leftovers) is left alone.
 MANAGED_TABLES = frozenset(Base.metadata.tables)
 

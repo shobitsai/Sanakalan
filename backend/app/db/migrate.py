@@ -25,7 +25,7 @@ from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
 from app.db.sql.engine import to_async_url
-from app.db.sql.schema import BASELINE_REVISION, MANAGED_TABLES, alembic_config
+from app.db.sql.schema import BASELINE_REVISION, BASELINE_TABLES, alembic_config
 
 logger = logging.getLogger("app.db.migrate")
 
@@ -45,14 +45,14 @@ def plan_migration(existing_tables: set[str]) -> Plan:
     """Decide what to do from the table names currently in the database."""
     if VERSION_TABLE in existing_tables:
         return Plan.UPGRADE
-    present = MANAGED_TABLES & existing_tables
+    present = BASELINE_TABLES & existing_tables
     if not present:
         return Plan.UPGRADE
-    if present == MANAGED_TABLES:
+    if present == BASELINE_TABLES:
         return Plan.STAMP_THEN_UPGRADE
     raise PartialSchemaError(
         f"Untracked database with only some app tables ({', '.join(sorted(present))}); "
-        f"missing {', '.join(sorted(MANAGED_TABLES - present))}. Fix manually before migrating."
+        f"missing {', '.join(sorted(BASELINE_TABLES - present))}. Fix manually before migrating."
     )
 
 

@@ -12,6 +12,9 @@ import pytest
 
 from app.db.memory import InMemoryRepository
 from app.db.models import ArtifactRef, ChatMessage, DocumentVersion, MessageRole, Session, SessionStatus, VersionKind
+from app.decisions import Decision, DecisionOption, DecisionStatus
+from app.validation import CheckFamily, LedgerStatus, ValidationResult
+from app.workflow.models import StageRecord, StageStatus, WorkflowOptions, WorkflowRun, WorkflowStatus
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
@@ -92,3 +95,69 @@ async def test_versions_and_cascade_delete(repo):
     assert loaded.artifacts["tex"] == ref and loaded.parent_id == v1.id and loaded.error_count == 2
     await repo.delete_session(session.id)
     assert await repo.list_versions(session.id) == [] and await repo.list_messages(session.id) == []
+
+# ── workflow runs, decisions, validation ledger ───────────────
+
+async def _version(repo, session, number=1, **fields):
+    return await repo.add_version(DocumentVersion(session_id=session.id, number=number, kind=VersionKind.ORIGINAL,
+                                                  journal_id="ieee", article_type="journal", **fields))
+
+
+async def test_versions_keep_their_lineage_fields(repo):
+    session = await _session(repo)
+    version = await _version(repo, session, created_by_stage="formatting", changed_sections=["abstract", "section:Intro"])
+    loaded = await repo.get_version(version.id)
+    assert (loaded.created_by_stage, loaded.changed_sections) == ("formatting", ["abstract", "section:Intro"])
+
+
+async def test_workflow_runs(repo):
+    session = await _session(repo)
+    stage = StageRecord(name="plan", title="Plan", implemented=True)
+    run = await repo.add_run(WorkflowRun(session_id=session.id, options=WorkflowOptions(autopilot=True), stages=[stage]))
+    assert (await repo.get_run(run.id)).options.autopilot is True
+    assert await repo.get_run("missing") is None
+
+    stages = [stage.model_copy(update={"status": StageStatus.WAITING, "runs": 1}).model_dump(mode="json")]
+    updated = await repo.update_run(run.id, status=WorkflowStatus.AWAITING_INPUT, current_stage="plan", stages=stages)
+    assert (updated.status, updated.current_stage, updated.stage("plan").status) == (
+        WorkflowStatus.AWAITING_INPUT, "plan", StageStatus.WAITING)
+    assert updated.updated_at >= run.updated_at
+    later = await repo.add_run(WorkflowRun(session_id=session.id))
+    assert (await repo.latest_run(session.id)).id == later.id
+    waiting = {r.id for r in await repo.list_runs_with_status(WorkflowStatus.AWAITING_INPUT)}
+    assert run.id in waiting and later.id not in waiting
+
+
+async def test_decisions(repo):
+    session = await _session(repo)
+    run = await repo.add_run(WorkflowRun(session_id=session.id))
+    asked = await repo.add_decision(Decision(
+        session_id=session.id, run_id=run.id, key="plan.approve", stage="plan", kind="approve", prompt="OK?",
+        options=[DecisionOption(id="approve", label="Approve")], recommended="approve", autopilot=True,
+        context={"rule": "r1"},
+    ))
+    other = await repo.add_decision(Decision(session_id=session.id, run_id=run.id, key="k2", stage="formatting",
+                                             kind="text", prompt="Keywords?"))
+    pending = await repo.list_decisions(session.id, run.id, DecisionStatus.PENDING)
+    assert [d.id for d in pending] == [asked.id, other.id]
+    assert pending[0].options[0].label == "Approve" and pending[0].context == {"rule": "r1"}
+
+    await repo.save_decision(asked.resolved("approve", "autopilot"))
+    answered = await repo.list_decisions(session.id, run.id, DecisionStatus.ANSWERED)
+    assert [(d.key, d.answer, d.answered_by) for d in answered] == [("plan.approve", "approve", "autopilot")]
+    assert len(await repo.list_decisions(session.id)) == 2
+
+
+async def test_ledger_is_per_version_and_cascades(repo):
+    session = await _session(repo)
+    v1, v2 = await _version(repo, session, 1), await _version(repo, session, 2)
+    await repo.add_result(ValidationResult(session_id=session.id, version_id=v1.id, check_family=CheckFamily.FORMATTING,
+                                           status=LedgerStatus.PASSED, summary="ok", details={"errors": 0}))
+    assert [r.details for r in await repo.list_results(v1.id)] == [{"errors": 0}]
+    assert await repo.list_results(v2.id) == []
+
+    run = await repo.add_run(WorkflowRun(session_id=session.id))
+    await repo.add_decision(Decision(session_id=session.id, run_id=run.id, key="k", stage="plan", kind="text", prompt="?"))
+    await repo.delete_session(session.id)
+    assert await repo.latest_run(session.id) is None
+    assert await repo.list_decisions(session.id) == [] and await repo.list_results(v1.id) == []

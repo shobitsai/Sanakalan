@@ -171,6 +171,21 @@ class AgentSettings(BaseModel):
     checkpointer: Literal["memory", "postgres"] = "postgres"
 
 
+class WorkflowSettings(BaseModel):
+    """The full Sankalan workflow (intake → … → final approval)."""
+
+    max_revision_rounds: int = 2  # final validation → revision loops before escalating to the user
+    autopilot_default: bool = False  # auto-accept recommended plan/edit decisions (never conflicts or approval)
+
+
+class SimilaritySettings(BaseModel):
+    """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
+
+    # none = not configured yet (checks are recorded as skipped); register an adapter
+    # for the similarity-service in app/similarity/factory.py when its job API is ready
+    backend: Literal["none"] = "none"
+
+
 class WorkspaceSettings(BaseModel):
     """Sessions shown in the workspace."""
 
@@ -244,6 +259,8 @@ class Settings(BaseSettings):
     validation: ValidationSettings = Field(default_factory=ValidationSettings)
     agent: AgentSettings = Field(default_factory=AgentSettings)
     workspace: WorkspaceSettings = Field(default_factory=WorkspaceSettings)
+    workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
+    similarity: SimilaritySettings = Field(default_factory=SimilaritySettings)
 
     # ── Convenience accessors ─────────────────────────────────
 

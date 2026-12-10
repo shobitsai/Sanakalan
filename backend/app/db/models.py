@@ -66,6 +66,9 @@ class VersionKind(str, Enum):
     ORIGINAL = "original"    # the uploaded paper (immutable source of truth)
     FORMATTED = "formatted"  # produced by the Formatting Agent
     EDITED = "edited"        # LaTeX edited by the user and recompiled
+    REVISED = "revised"      # targeted edits by the Revision Agent (workflow)
+    HUMANISED = "humanised"  # opt-in readability pass (workflow)
+    FINAL = "final"          # approved by the user at the end of the workflow
 
 
 class ArtifactRef(BaseModel):
@@ -88,4 +91,6 @@ class DocumentVersion(BaseModel):
     validation_passed: Optional[bool] = None
     error_count: Optional[int] = None
     warning_count: Optional[int] = None
+    created_by_stage: Optional[str] = None  # workflow stage that produced it (None: chat run, upload, edit)
+    changed_sections: list[str] = Field(default_factory=list)  # parts that differ from the parent version
     created_at: datetime = Field(default_factory=_now)

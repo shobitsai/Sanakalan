@@ -1,7 +1,8 @@
 """
-tables.py — SQLAlchemy table models for the workspace (PostgreSQL)
-=====================================================================
-The database shape of sessions, chat messages and document versions.
+tables.py — SQLAlchemy table models (PostgreSQL)
+===================================================
+The database shape of sessions, chat messages, document versions, workflow
+runs, decisions and the validation ledger.
 Application code never sees these classes: the repository converts them
 to and from the Pydantic models in `app.db.models`.
 
@@ -30,6 +31,7 @@ NAMING_CONVENTION = {
 }
 
 EMPTY_JSON = text("'{}'::jsonb")
+EMPTY_JSON_LIST = text("'[]'::jsonb")
 
 
 class Base(DeclarativeBase):
@@ -79,4 +81,58 @@ class DocumentVersionRow(Base):
     validation_passed: Mapped[Optional[bool]] = mapped_column(Boolean)
     error_count: Mapped[Optional[int]] = mapped_column(Integer)
     warning_count: Mapped[Optional[int]] = mapped_column(Integer)
+    created_by_stage: Mapped[Optional[str]] = mapped_column(Text)
+    changed_sections: Mapped[list[str]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkflowRunRow(Base):
+    __tablename__ = "workflow_runs"
+    __table_args__ = (Index("workflow_runs_session_idx", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(Text)
+    current_stage: Mapped[Optional[str]] = mapped_column(Text)
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=EMPTY_JSON)
+    stages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    base_version_id: Mapped[Optional[str]] = mapped_column(Text)
+    final_version_id: Mapped[Optional[str]] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DecisionRow(Base):
+    __tablename__ = "decisions"
+    __table_args__ = (Index("decisions_run_idx", "run_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    run_id: Mapped[str] = mapped_column(Text, ForeignKey("workflow_runs.id", ondelete="CASCADE"))
+    stage: Mapped[str] = mapped_column(Text)
+    key: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    # the request as asked (prompt, options, recommendation, ...) — shown again, never queried
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=EMPTY_JSON)
+    answer: Mapped[Optional[str]] = mapped_column(Text)
+    answered_by: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class ValidationResultRow(Base):
+    __tablename__ = "validation_results"
+    __table_args__ = (Index("validation_results_version_idx", "version_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    version_id: Mapped[str] = mapped_column(Text, ForeignKey("document_versions.id", ondelete="CASCADE"))
+    check_family: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=EMPTY_JSON)
+    evidence_ref: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

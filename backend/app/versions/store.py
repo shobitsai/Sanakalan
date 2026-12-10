@@ -12,6 +12,7 @@ Files go to object storage, metadata to the repository:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Optional
 
 from app.db.base import WorkspaceRepository
@@ -66,11 +67,14 @@ class VersionStore:
         summary: str = "",
         compiled: Optional[bool] = None,
         report: Optional[ValidationReport] = None,
+        created_by_stage: Optional[str] = None,
+        changed_sections: Optional[list[str]] = None,
     ) -> DocumentVersion:
         number = len(await self._repository.list_versions(session_id)) + 1
         version = DocumentVersion(
             session_id=session_id, number=number, kind=kind, parent_id=parent_id,
             journal_id=journal_id, article_type=article_type, summary=summary, compiled=compiled,
+            created_by_stage=created_by_stage, changed_sections=changed_sections or [],
         )
         all_files = [*files, VersionFile(MANUSCRIPT, "manuscript.json", manuscript.model_dump_json().encode(), MEDIA_TYPES[MANUSCRIPT])]
         if report is not None:
@@ -90,6 +94,21 @@ class VersionStore:
             artifacts[file.name] = ArtifactRef(bucket=bucket, key=key, content_type=file.content_type)
 
         return await self._repository.add_version(version.model_copy(update={"artifacts": artifacts}))
+
+    async def copy(
+        self, source: DocumentVersion, kind: VersionKind, summary: str, created_by_stage: Optional[str] = None
+    ) -> DocumentVersion:
+        """A new version with the same content and files as `source` (e.g. the approved FINAL version).
+        Its validation report is not carried over: a result belongs to the version it checked."""
+        files = tuple([  # a list: wait inside a bare generator would make it asynchronous
+            VersionFile(name, PurePosixPath(ref.key).name, await self.read(ref), ref.content_type)
+            for name, ref in source.artifacts.items() if name not in (MANUSCRIPT, REPORT, SOURCE)
+        ])
+        return await self.create(
+            source.session_id, kind, source.journal_id, source.article_type, await self.read_manuscript(source),
+            files=files, parent_id=source.id, summary=summary, compiled=source.compiled,
+            created_by_stage=created_by_stage,
+        )
 
     async def purge(self, session_id: str) -> None:
         """Delete every stored file of a session (originals and outputs)."""

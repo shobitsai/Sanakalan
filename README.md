@@ -54,25 +54,26 @@ sankalan/
 │
 ├── backend/                           ✅ from FormatingAgent/backend (with git history) — core API + workflow
 │   ├── pyproject.toml  uv.lock        ✅ dependencies, locked (requirements.txt is generated from uv.lock for Docker)
-│   ├── alembic.ini  alembic/          ✅ database migrations (versions/0001_baseline = the original schema)
+│   ├── alembic.ini  alembic/          ✅ database migrations (0001_baseline = the original schema · 0002_workflow)
 │   ├── app/
 │   │   ├── main.py config.py container.py        ✅
-│   │   ├── api/routers/               ✅ (+ auth, workflow, decisions, reports 🚧)
-│   │   ├── agent/                     ✅ Formatting Agent (LangGraph) — embedded as a workflow subgraph
-│   │   ├── documents/ formatting/ journals/ versions/ storage/ llm/ validation/ services/   ✅
+│   │   ├── api/routers/               ✅ incl. workflow.py (runs, decisions, ledger) (+ auth, reports 🚧)
+│   │   ├── agent/                     ✅ Formatting Agent (LangGraph) — run by the workflow's formatting stage
+│   │   ├── documents/ formatting/ journals/ versions/ storage/ llm/ services/   ✅
+│   │   ├── validation/                ✅ formatting checks + ledger.py (which check family passed for which version)
 │   │   ├── db/                        ✅ repository port + memory impl; sql/ = SQLAlchemy tables, repository,
 │   │   │                                 schema-version check; migrate.py = `python -m app.db.migrate`
 │   │   ├── auth/                      🚧 Phase 0 — users, tokens, owner checks
-│   │   ├── workflow/                  🚧 Phase 2 — parent graph, state, routing, nodes/
+│   │   ├── workflow/                  ✅ Phase 2 — graph.py, state.py, stages/ (registry in factory.py), impact.py
 │   │   ├── messaging/                 🚧 Phase 2 — MessageBus port + in-process adapter (RabbitMQ adapter later)
-│   │   ├── decisions/                 🚧 Phase 2 — generic human-in-the-loop decisions + audit trail
+│   │   ├── decisions/                 ✅ Phase 2 — generic human-in-the-loop decisions + audit trail
 │   │   ├── context/  knowledge/       🚧 Phase 2 — context builder, chunking + pgvector retrieval
 │   │   ├── requirements/              🚧 Phase 3 — guideline parser + conflict detector
 │   │   ├── review/                    🚧 Phase 4 — LLM Council (rubric, reviewers, cross-review, synthesis)
 │   │   ├── revision/                  🚧 Phase 5 — planner, applier, accept/revert rule
 │   │   ├── citations/                 🚧 Phase 5 — title → Semantic Scholar → BibTeX
 │   │   ├── humanisation/              🚧 Phase 6 — de-tex / re-tex, rewrite, quality checks
-│   │   ├── similarity/                🚧 Phase 2 — client for similarity-service
+│   │   ├── similarity/                ✅ Phase 2 — SimilarityEngine port (similarity-service client adapter 🚧 Phase 1)
 │   │   └── observability/             🚧 Phase 0 — structured logs, LLM tracing, cost
 │   └── tests/                         ✅ mirrors app/
 │
@@ -83,8 +84,8 @@ sankalan/
 ├── latex-compiler/                    ✅ from FormatingAgent — TeX Live + pandoc service (Python 3.11, Docker only)
 │
 ├── frontend/                          ✅ from FormatingAgent/frontend (with git history) — the application's only UI
-│   ├── src/features/                  ✅ sessions, chat, document, journals, workspace
-│   │   └── workflow/ decisions/ similarity/ review/ revision/ versions/   🚧 Phase 8
+│   ├── src/features/                  ✅ sessions, chat, document, journals, workspace, workflow (timeline, decisions)
+│   │   └── similarity/ review/ revision/ versions/   🚧 Phase 8
 │   └── e2e/                           🚧 Phase 8 — Playwright
 │
 ├── third_party/

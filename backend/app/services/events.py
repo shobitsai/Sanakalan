@@ -6,7 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-WorkspaceEventType = Literal["status", "warning", "questions", "version", "done", "error"]
+# stage / decisions: workflow runs (a stage started or finished · the run waits for decisions)
+WorkspaceEventType = Literal["status", "warning", "questions", "version", "stage", "decisions", "done", "error"]
 
 
 class WorkspaceEvent(BaseModel):

@@ -91,11 +91,14 @@ def make_workspace(tmp_path, make_agent, catalog):
     from app.documents.structuring.assembler import ManuscriptAssembler
     from app.documents.structuring.heuristic import HeuristicSectionDetector
     from app.services.workspace import Workspace
+    from app.similarity.adapters import UnavailableSimilarityEngine
     from app.storage.local_storage import LocalArtifactStorage
     from app.versions import VersionStore
+    from app.workflow.models import WorkflowOptions
     from tests.stubs import FakeConverter
 
-    def _make(compiler=None, repository=None, storage=None, converter=None, interpreter=None):
+    def _make(compiler=None, repository=None, storage=None, converter=None, interpreter=None, similarity=None,
+              workflow_options=None, checkpointer=None):
         repository = repository or InMemoryRepository()
         storage = storage or LocalArtifactStorage(tmp_path / "storage")
         compiler = compiler or FakeCompiler()
@@ -109,6 +112,9 @@ def make_workspace(tmp_path, make_agent, catalog):
             compiler=compiler,
             validator=FormattingValidator(default_checks(), TEXT_ONLY_VALIDATION),
             converter=converter or FakeConverter(),
+            similarity=similarity or UnavailableSimilarityEngine(),
+            checkpointer=checkpointer or InMemorySaver(),
+            workflow_options=workflow_options or WorkflowOptions(),
             max_sessions_listed=50,
             default_session_title="Untitled paper",
         )

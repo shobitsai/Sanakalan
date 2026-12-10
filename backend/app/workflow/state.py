@@ -1,0 +1,46 @@
+"""
+state.py — The workflow graph's state (kept in the LangGraph checkpoint)
+===========================================================================
+Plain JSON-compatible values only, so any checkpointer (memory, PostgreSQL)
+can persist a paused run and resume it after a restart; typed accessors
+convert them back.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional, TypedDict
+
+from app.workflow.models import WorkflowOptions
+
+STOP = "__stop__"  # `goto` value: end the run here (the user stopped it)
+
+
+class WorkflowState(TypedDict, total=False):
+    # ── input ─────────────────────────────────────────────────
+    run_id: str
+    session_id: str
+    journal_id: str
+    article_type: str
+    options: dict[str, Any]  # WorkflowOptions
+    base_version_id: str  # the version the run started from
+    # ── the paper as it stands ────────────────────────────────
+    current_version_id: str  # newest version this run produced (or the base)
+    final_version_id: Optional[str]
+    # ── stage results ─────────────────────────────────────────
+    plan: dict[str, Any]
+    similarity: dict[str, Any]  # baseline SimilarityReport
+    finding_decisions: dict[str, Optional[str]]  # finding id → rewrite / cite / retain (for the Revision Agent)
+    formatting: dict[str, Any]  # {"thread", "waiting"} while the Formatting Agent waits for answers
+    final_check: dict[str, Any]  # last final-validation verdict
+    revision_rounds: int
+    accepted_with_issues: bool
+    outcome: str  # one-line result when the run ends
+    # ── control ───────────────────────────────────────────────
+    asking: list[dict[str, Any]]  # DecisionRequests the run is about to wait for
+    return_to: Optional[str]  # stage that asked the user (run again with the answers)
+    answers: dict[str, Optional[str]]  # its answers: decision key → option id / text
+    goto: Optional[str]  # routing override: a stage name or STOP
+
+
+def options_of(state: WorkflowState) -> WorkflowOptions:
+    return WorkflowOptions.model_validate(state.get("options") or {})

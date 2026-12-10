@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from app.agent import FormattingAgent
 from app.agent.factory import build_checkpointer, build_formatting_agent
 from app.config import Settings
-from app.db.base import WorkspaceRepository
+from app.db.repositories import AppRepository
 from app.db.factory import build_repository
 from app.documents import DocumentProcessor
 from app.documents.factory import build_document_processor
@@ -29,11 +29,14 @@ from app.journals import JournalCatalog
 from app.journals.factory import build_journal_catalog
 from app.llm import AbstractLLMProvider, build_llm_provider
 from app.services.workspace import Workspace
+from app.similarity import SimilarityEngine
+from app.similarity.factory import build_similarity_engine
 from app.storage.base import BaseArtifactStorage
 from app.storage.factory import build_storage
 from app.validation import FormattingValidator
 from app.validation.factory import build_validator
 from app.versions import VersionStore
+from app.workflow.factory import default_options
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +47,7 @@ class Container:
 
     settings: Settings
     storage: BaseArtifactStorage
-    repository: WorkspaceRepository
+    repository: AppRepository
     llm_provider: AbstractLLMProvider
     journals: JournalCatalog
     documents: DocumentProcessor
@@ -52,6 +55,7 @@ class Container:
     compiler: LatexCompiler
     converter: DocumentConverter
     validator: FormattingValidator
+    similarity: SimilarityEngine
     versions: VersionStore
     agent: FormattingAgent
     workspace: Workspace
@@ -75,18 +79,18 @@ class Container:
             validator = build_validator(settings)
             versions = VersionStore(repository, storage, settings.storage.buckets.papers,
                                     settings.storage.buckets.outputs)
-            agent = build_formatting_agent(
-                settings, await build_checkpointer(settings, resources), llm_provider,
-                journals, renderer, compiler, validator,
-            )
+            checkpointer = await build_checkpointer(settings, resources)  # agent and workflow threads
+            agent = build_formatting_agent(settings, checkpointer, llm_provider, journals, renderer, compiler, validator)
             converter = build_converter(settings)
+            similarity = build_similarity_engine(settings)
             workspace = Workspace.assemble(
                 repository=repository, store=versions, journals=journals, documents=documents,
                 agent=agent, compiler=compiler, validator=validator, converter=converter,
+                similarity=similarity, checkpointer=checkpointer, workflow_options=default_options(settings),
                 max_sessions_listed=settings.workspace.max_sessions_listed,
                 default_session_title=settings.workspace.default_session_title,
             )
-            await workspace.runs.recover_interrupted()
+            await workspace.recover()
             resources.push_async_callback(workspace.aclose)  # before the DB closes (LIFO)
         except BaseException:
             await resources.aclose()
@@ -100,7 +104,7 @@ class Container:
         return cls(
             settings=settings, storage=storage, repository=repository, llm_provider=llm_provider,
             journals=journals, documents=documents, renderer=renderer, compiler=compiler,
-            converter=converter, validator=validator, versions=versions,
+            converter=converter, validator=validator, similarity=similarity, versions=versions,
             agent=agent, workspace=workspace, _resources=resources,
         )
 

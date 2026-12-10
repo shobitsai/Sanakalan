@@ -3,7 +3,10 @@ agent_ws.py — Live Formatting Agent runs over a WebSocket
 ============================================================
 Client → {"command": "run", "instructions"?, "journal_id"?, "article_type"?}
          {"command": "answer", "answers": {question_id: answer | null}}
-Server → WorkspaceEvent JSON: {"type": status|warning|questions|version|done|error, "message", "data"}
+         {"command": "workflow", "autopilot"?, "humanisation"?, "max_revision_rounds"?}   full workflow
+         {"command": "decide", "answers": {decision_id: answer | null}}
+         {"command": "stop_workflow"}
+Server → WorkspaceEvent JSON: {"type": status|warning|questions|version|stage|decisions|done|error, "message", "data"}
 
 The socket only starts runs and forwards their events; runs live in the
 workspace, so a disconnect (reload, closed tab) does not stop them and a
@@ -29,6 +32,7 @@ router = APIRouter(tags=["WebSockets"])
 
 # Errors the user can act on — reported to the client, the socket stays open
 _USER_ERRORS = (WorkspaceError, JournalError, DocumentError, FormattingError, ValidationError)
+_WORKFLOW_OPTIONS = ("autopilot", "humanisation", "max_revision_rounds")
 
 
 async def _forward_events(websocket: WebSocket, workspace: Workspace, session_id: str) -> None:
@@ -42,6 +46,13 @@ async def _handle_command(workspace: Workspace, session_id: str, data: dict) -> 
         await workspace.runs.start(session_id, data.get("instructions", ""), data.get("journal_id"), data.get("article_type"))
     elif command == "answer":
         await workspace.runs.answer(session_id, data.get("answers") or {})
+    elif command == "workflow":
+        options = {key: data[key] for key in _WORKFLOW_OPTIONS if data.get(key) is not None}
+        await workspace.workflow.start(session_id, **options)
+    elif command == "decide":
+        await workspace.workflow.decide(session_id, data.get("answers") or {})
+    elif command == "stop_workflow":
+        await workspace.workflow.stop(session_id)
     else:
         raise WorkspaceError(f"Unknown command '{command}'")
 

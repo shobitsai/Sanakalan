@@ -28,11 +28,17 @@ from app.formatting.errors import (
 )
 from app.services.errors import (
     ArtifactNotFoundError,
+    AwaitingAnswersError,
+    InvalidDecisionAnswerError,
     NoDocumentError,
+    NotAwaitingDecisionsError,
     NotAwaitingInputError,
+    NoWorkflowRunError,
     RunInProgressError,
     SessionNotFoundError,
+    UnknownDecisionError,
     VersionNotFoundError,
+    WorkflowInProgressError,
     WorkspaceError,
 )
 from app.journals.errors import (
@@ -60,6 +66,12 @@ _STATUS_CODES: dict[type[Exception], int] = {
     NoDocumentError: 409,
     NotAwaitingInputError: 409,
     RunInProgressError: 409,
+    AwaitingAnswersError: 409,
+    WorkflowInProgressError: 409,
+    NoWorkflowRunError: 404,
+    NotAwaitingDecisionsError: 409,
+    UnknownDecisionError: 422,
+    InvalidDecisionAnswerError: 422,
 }
 
 

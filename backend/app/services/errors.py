@@ -33,3 +33,33 @@ class NotAwaitingInputError(WorkspaceError):
 class RunInProgressError(WorkspaceError):
     def __init__(self) -> None:
         super().__init__("The agent is already working on this paper — wait for it to finish")
+
+
+class AwaitingAnswersError(WorkspaceError):
+    def __init__(self) -> None:
+        super().__init__("The agent is waiting for your answers in the chat — answer them first")
+
+
+class WorkflowInProgressError(WorkspaceError):
+    def __init__(self) -> None:
+        super().__init__("The workflow is running on this paper — finish or stop it first")
+
+
+class NoWorkflowRunError(WorkspaceError):
+    def __init__(self) -> None:
+        super().__init__("This paper has no workflow run yet")
+
+
+class NotAwaitingDecisionsError(WorkspaceError):
+    def __init__(self) -> None:
+        super().__init__("The workflow is not waiting for decisions")
+
+
+class UnknownDecisionError(WorkspaceError):
+    def __init__(self, ids: list[str]) -> None:
+        super().__init__(f"Not a pending decision of this run: {', '.join(ids)}")
+
+
+class InvalidDecisionAnswerError(WorkspaceError):
+    def __init__(self, prompt: str, problem: str) -> None:
+        super().__init__(f"“{prompt}”: {problem}")

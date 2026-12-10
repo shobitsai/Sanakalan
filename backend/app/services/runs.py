@@ -21,12 +21,19 @@ from app.agent import AgentEvent, Answers, FormattingAgent, Question
 from app.agent.state import FormattingState, manuscript_of, report_of
 from app.db.models import DocumentVersion, MessageRole, SessionStatus, VersionKind
 from app.services.chat import ChatLog
-from app.services.errors import NoDocumentError, NotAwaitingInputError, RunInProgressError, WorkspaceError
+from app.services.errors import (
+    NoDocumentError,
+    NotAwaitingInputError,
+    RunInProgressError,
+    WorkflowInProgressError,
+    WorkspaceError,
+)
 from app.services.events import WorkspaceEvent
 from app.services.run_events import RunEventBroker
 from app.services.sessions import SessionService
 from app.validation import ValidationReport
 from app.versions import MEDIA_TYPES, PDF, TEX, VersionFile, VersionStore
+from app.workflow.ports import WorkflowRepository
 
 logger = logging.getLogger(__name__)
 
@@ -42,12 +49,21 @@ def report_summary(report: Optional[ValidationReport]) -> dict:
 
 
 class FormattingRunService:
-    def __init__(self, sessions: SessionService, versions: VersionStore, agent: FormattingAgent, chat: ChatLog) -> None:
+    def __init__(
+        self,
+        sessions: SessionService,
+        versions: VersionStore,
+        agent: FormattingAgent,
+        chat: ChatLog,
+        events: Optional[RunEventBroker] = None,
+        workflows: Optional[WorkflowRepository] = None,
+    ) -> None:
         self._sessions = sessions
         self._versions = versions
         self._agent = agent
         self._chat = chat
-        self._events = RunEventBroker()
+        self._events = events or RunEventBroker()  # shared with workflow runs: one stream per session
+        self._workflows = workflows  # a session runs one thing at a time
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def start(
@@ -59,6 +75,7 @@ class FormattingRunService:
     ) -> str:
         """Start the Formatting Agent on the latest version of the paper; returns the run id."""
         self._ensure_idle(session_id)
+        await self._ensure_no_workflow(session_id)
         session = await self._sessions.get(session_id)
         if journal_id and (journal_id, article_type) != (session.journal_id, session.article_type):
             session = await self._sessions.select_journal(session_id, journal_id, article_type)
@@ -116,9 +133,13 @@ class FormattingRunService:
         self._events.forget(session_id)
 
     async def recover_interrupted(self) -> None:
-        """At startup: runs that were in progress when the server stopped cannot continue."""
+        """At startup: chat runs that were in progress when the server stopped cannot continue.
+
+        (Sessions running a workflow have no active_run_id; the workflow service resumes those.)
+        """
         for session in await self._sessions.with_status(SessionStatus.RUNNING):
-            await self._mark_interrupted(session.id)
+            if session.active_run_id:
+                await self._mark_interrupted(session.id)
 
     async def aclose(self) -> None:
         """Shutdown: stop every run (each is marked interrupted)."""
@@ -132,10 +153,19 @@ class FormattingRunService:
             return []
         return await self._agent.pending_questions(session.active_run_id)
 
-    def _ensure_idle(self, session_id: str) -> None:
+    def busy(self, session_id: str) -> bool:
         task = self._tasks.get(session_id)
-        if task is not None and not task.done():
+        return task is not None and not task.done()
+
+    def _ensure_idle(self, session_id: str) -> None:
+        if self.busy(session_id):
             raise RunInProgressError()
+
+    async def _ensure_no_workflow(self, session_id: str) -> None:
+        if self._workflows is not None:
+            run = await self._workflows.latest_run(session_id)
+            if run is not None and run.status.active:
+                raise WorkflowInProgressError()
 
     def _launch(self, session_id: str, run_id: str, agent_events: AsyncIterator[AgentEvent]) -> None:
         self._events.begin(session_id)

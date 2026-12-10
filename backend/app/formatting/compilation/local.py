@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,6 +10,7 @@ from app.formatting.compilation.base import LatexCompiler
 from app.formatting.compilation.log_parser import parse_latex_log
 from app.formatting.compilation.models import CompileResult, CompilerCapabilities
 from app.formatting.errors import CompilerUnavailableError
+from app.formatting.process import run_process
 from app.journals.models import TexEngine
 
 
@@ -28,22 +28,17 @@ class LocalLatexCompiler(LatexCompiler):
             log, exit_code = "", None
             for number in range(1, self._passes + 1):
                 try:
-                    process = await asyncio.create_subprocess_exec(
-                        executable, "-interaction=nonstopmode", "-file-line-error", "paper.tex",
-                        cwd=tmpdir, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-                    )
+                    process = await run_process([executable, "-interaction=nonstopmode", "-file-line-error", "paper.tex"],
+                                                cwd=tmpdir, timeout=self._timeout)
                 except FileNotFoundError as exc:
                     raise CompilerUnavailableError(
                         f"TeX engine '{executable}' is not installed. Install TeX Live or set "
                         "compiler.backend='remote' in config.py."
                     ) from exc
-                try:
-                    stdout, _ = await asyncio.wait_for(process.communicate(), timeout=self._timeout)
-                except asyncio.TimeoutError:
-                    process.kill()
+                except TimeoutError:
                     return CompileResult(success=False, log=log, timed_out=True,
                                          diagnostics=parse_latex_log(log))
-                log += f"\n=== Pass {number} ===\n" + stdout.decode("utf-8", errors="replace")
+                log += f"\n=== Pass {number} ===\n" + process.output
                 exit_code = process.returncode
                 if exit_code != 0:
                     break
@@ -68,7 +63,5 @@ class LocalLatexCompiler(LatexCompiler):
     async def _class_installed(document_class: str) -> bool:
         if not shutil.which("kpsewhich"):
             return False
-        process = await asyncio.create_subprocess_exec(
-            "kpsewhich", f"{document_class}.cls", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        stdout, _ = await process.communicate()
-        return bool(stdout.strip())
+        process = await run_process(["kpsewhich", f"{document_class}.cls"], timeout=30)
+        return process.returncode == 0 and bool(process.output.strip())

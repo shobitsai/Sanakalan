@@ -1,7 +1,9 @@
 """Compilers, log parsing and DOCX conversion (no TeX install needed)."""
 
+import asyncio
 import base64
 import json
+import sys
 
 import httpx
 import pytest
@@ -11,6 +13,7 @@ from app.formatting.compilation.log_parser import parse_latex_log
 from app.formatting.compilation.remote import RemoteLatexCompiler
 from app.formatting.conversion.pandoc import RemotePandocConverter
 from app.formatting.errors import CompilerUnavailableError, ConversionError
+from app.formatting.process import run_process
 
 SAMPLE_LOG = r"""
 ./paper.tex:14: Undefined control sequence.
@@ -99,6 +102,20 @@ async def test_local_compiler_reports_missing_engine():
     with pytest.raises(CompilerUnavailableError, match="not installed"):
         await LocalLatexCompiler({"lualatex": "definitely-not-a-tex-engine"}, 1, 5).compile("x", "lualatex")
 
+
+def test_tools_run_on_the_selector_event_loop():
+    """On Windows the app runs on the selector loop (psycopg needs it), which cannot spawn asyncio subprocesses."""
+
+    async def run():
+        ok = await run_process([sys.executable, "-c", "print('hello')"], timeout=30)
+        with pytest.raises(TimeoutError):
+            await run_process([sys.executable, "-c", "import time; time.sleep(5)"], timeout=0.5)
+        with pytest.raises(FileNotFoundError):
+            await run_process(["definitely-not-a-program"])
+        return ok
+
+    result = asyncio.run(run(), loop_factory=asyncio.SelectorEventLoop)
+    assert (result.returncode, result.output.strip()) == (0, "hello")
 
 async def test_remote_docx_conversion():
     ok = RemotePandocConverter("http://svc", 30, transport=_transport(

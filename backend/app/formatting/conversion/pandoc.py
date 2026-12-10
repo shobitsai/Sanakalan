@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import tempfile
 from pathlib import Path
@@ -12,6 +11,7 @@ import httpx
 
 from app.formatting.conversion.base import DocumentConverter
 from app.formatting.errors import ConversionError
+from app.formatting.process import run_process
 
 CONVERT_DOCX_PATH = "/convert/docx"  # contract of latex-compiler/main.py
 
@@ -25,18 +25,17 @@ class LocalPandocConverter(DocumentConverter):
         with tempfile.TemporaryDirectory() as tmpdir:
             Path(tmpdir, "paper.tex").write_text(latex_source, encoding="utf-8")
             try:
-                process = await asyncio.create_subprocess_exec(
-                    self._pandoc, "paper.tex", "--from=latex", "--to=docx", "--output=paper.docx",
-                    cwd=tmpdir, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                process = await run_process(
+                    [self._pandoc, "paper.tex", "--from=latex", "--to=docx", "--output=paper.docx"],
+                    cwd=tmpdir, timeout=self._timeout,
                 )
-                output, _ = await asyncio.wait_for(process.communicate(), timeout=self._timeout)
             except FileNotFoundError as exc:
                 raise ConversionError(f"pandoc not found at '{self._pandoc}'") from exc
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 raise ConversionError("DOCX conversion timed out") from exc
             docx = Path(tmpdir, "paper.docx")
             if process.returncode != 0 or not docx.exists():
-                raise ConversionError(f"pandoc failed: {output.decode(errors='replace')[:500]}")
+                raise ConversionError(f"pandoc failed: {process.output[:500]}")
             return docx.read_bytes()
 
 

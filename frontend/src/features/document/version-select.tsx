@@ -1,13 +1,15 @@
 "use client";
 
-import { Check, ChevronDown, CircleAlert, CircleCheck, FileUp, PencilLine, Sparkles } from "lucide-react";
+import { BadgeCheck, Check, ChevronDown, CircleAlert, CircleCheck, FileUp, PenLine, PencilLine, Sparkles, Wand } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { timeAgo, VERSION_KIND_LABEL } from "@/lib/format";
 import type { DocumentVersion } from "@/types/api";
 
-const KIND_ICON = { original: FileUp, formatted: Sparkles, edited: PencilLine } as const;
+const KIND_ICON = {
+  original: FileUp, formatted: Sparkles, edited: PencilLine, revised: PenLine, humanised: Wand, final: BadgeCheck,
+} as const;
 
 function Validation({ version }: { version: DocumentVersion }) {
   if (version.validation_passed === null) return null;

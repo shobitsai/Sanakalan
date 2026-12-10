@@ -8,11 +8,12 @@ import { EmptyState } from "@/components/common/empty-state";
 import { IconButton } from "@/components/common/icon-button";
 import { StatusIcon, statusLabel } from "@/components/common/status-icon";
 import { Skeleton } from "@/components/ui/skeleton";
-import { refreshSession, useSession } from "@/hooks/use-sessions";
+import { refreshSession, useSession, useWorkflow } from "@/hooks/use-sessions";
 import { useAgentRun } from "@/hooks/use-agent-run";
 import { ApiError, sessionsApi } from "@/lib/api";
 import { JournalPicker } from "@/features/journals";
 import { useWorkspace } from "@/features/workspace";
+import { DecisionCard, WorkflowLauncher, WorkflowTimeline } from "@/features/workflow";
 import { AgentActivity } from "@/features/chat/agent-activity";
 import { Composer } from "@/features/chat/composer";
 import { MessageItem } from "@/features/chat/message-item";
@@ -24,7 +25,8 @@ import type { JournalChoice } from "@/types/api";
 export function ChatView({ sessionId }: { sessionId: string }) {
   const { session, messages, versions, questions, isLoading, error } = useSession(sessionId);
   const { pendingRun, setPendingRun, paneOpen, setPaneOpen, selectVersion, setPaneTab } = useWorkspace();
-  const { events, running, start, answer } = useAgentRun(sessionId, {
+  const { run: workflow, pending: decisions } = useWorkflow(sessionId);
+  const { events, running, start, answer, startWorkflow, decide, stopWorkflow } = useAgentRun(sessionId, {
     onVersion: (version) => {
       selectVersion(version.id);
       setPaneTab(version.artifacts.pdf ? "pdf" : "latex");
@@ -42,7 +44,7 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     // block body: scrollIntoView returns a Promise in newer browsers, and effects may only return a cleanup
     void bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, events.length, questions.length]);
+  }, [messages.length, events.length, questions.length, decisions.length]);
 
   if (error) {
     return (
@@ -58,6 +60,9 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   }
 
   const awaiting = session.status === "awaiting_input" && questions.length > 0 && !running;
+  const workflowActive = workflow?.status === "running" || workflow?.status === "awaiting_input";
+  const deciding = workflow?.status === "awaiting_input" && decisions.length > 0 && !running;
+  const busy = running || workflowActive;
   const hasPaper = versions.length > 0;
   const journal: JournalChoice = { journalId: session.journal_id, articleType: session.article_type };
 
@@ -83,10 +88,10 @@ export function ChatView({ sessionId }: { sessionId: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <StatusIcon status={running ? "running" : session.status} />
+          <StatusIcon status={running ? "running" : deciding ? "awaiting_input" : session.status} />
           <h1 className="truncate font-serif text-base">{session.title}</h1>
           <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
-            {statusLabel(running ? "running" : session.status)}
+            {deciding ? "Waiting for your decisions" : statusLabel(running ? "running" : session.status)}
           </span>
         </div>
         {!paneOpen && <IconButton label="Open document" onClick={() => setPaneOpen(true)}><PanelRightOpen /></IconButton>}
@@ -95,7 +100,13 @@ export function ChatView({ sessionId }: { sessionId: string }) {
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {messages.map((message) => <MessageItem key={message.id} message={message} versions={versions} />)}
+          {workflow && (
+            <WorkflowTimeline run={workflow} versions={versions} onStop={stopWorkflow} />
+          )}
           <AgentActivity events={events} running={running} />
+          {deciding && (
+            <DecisionCard key={decisions.map((d) => d.id).join()} decisions={decisions} stages={workflow.stages} onDecide={decide} />
+          )}
           {awaiting && <QuestionCard key={questions.map((q) => q.id).join()} questions={questions} onAnswer={answer} />}
           <div ref={bottom} />
         </div>
@@ -105,14 +116,21 @@ export function ChatView({ sessionId }: { sessionId: string }) {
         <Composer
           onSubmit={submit}
           requirePaper={!hasPaper}
-          disabled={awaiting}
+          disabled={awaiting || workflowActive}
           busy={running}
           placeholder={
-            awaiting ? "Answer the agent's questions above to continue"
+            deciding ? "Make the decisions above to continue the workflow"
+              : workflowActive ? "The workflow is running — stop it to chat with the agent"
+              : awaiting ? "Answer the agent's questions above to continue"
               : hasPaper ? "Ask for changes, e.g. “shorten the abstract to 150 words” or “use single column”"
               : "Attach your paper to begin"
           }
-          toolbar={<JournalPicker value={journal} onChange={changeJournal} disabled={running} />}
+          toolbar={
+            <>
+              <JournalPicker value={journal} onChange={changeJournal} disabled={busy} />
+              {hasPaper && <WorkflowLauncher onStart={startWorkflow} disabled={busy || awaiting} />}
+            </>
+          }
         />
         <p className="mt-2 text-center font-mono text-[10px] text-muted-foreground">
           The agent formats and asks — it never rewrites your content without asking.

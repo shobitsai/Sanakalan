@@ -39,7 +39,9 @@ export function ChecksPanel({ sessionId, version }: { sessionId: string; version
   const [showPassed, setShowPassed] = useState(false);
 
   if (!version.artifacts.report) {
-    return <EmptyState icon={<ListChecks />} title="Not validated" description="The original upload is checked once the agent formats it." />;
+    return version.kind === "final"
+      ? <EmptyState icon={<ListChecks />} title="Approved final version" description="An exact copy of the version you approved — its checks are on that version." />
+      : <EmptyState icon={<ListChecks />} title="Not validated" description="The original upload is checked once the agent formats it." />;
   }
   if (isLoading || !report) return <div className="space-y-3 p-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</div>;
 

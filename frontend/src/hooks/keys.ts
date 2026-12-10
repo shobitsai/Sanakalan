@@ -8,6 +8,8 @@ export const keys = {
   messages: (id: string) => ["messages", id] as const,
   versions: (id: string) => ["versions", id] as const,
   questions: (id: string) => ["questions", id] as const,
+  workflow: (id: string) => ["workflow", id] as const,
+  decisions: (id: string) => ["decisions", id] as const,
   report: (sessionId: string, versionId: string) => ["report", sessionId, versionId] as const,
   tex: (sessionId: string, versionId: string) => ["tex", sessionId, versionId] as const,
 };

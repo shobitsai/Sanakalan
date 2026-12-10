@@ -7,6 +7,8 @@ import { apiUrl, http } from "@/lib/api/client";
 import type {
   Answers,
   ChatMessage,
+  Decision,
+  LedgerEntry,
   DocumentVersion,
   JournalSummary,
   Question,
@@ -15,6 +17,8 @@ import type {
   SystemInfo,
   ValidationReport,
   VersionFileName,
+  WorkflowOptions,
+  WorkflowRun,
   WorkspaceEvent,
 } from "@/types/api";
 
@@ -57,6 +61,20 @@ export const runsApi = {
     http.post<WorkspaceEvent[]>(`/sessions/${sessionId}/runs`, body),
   answer: (sessionId: string, answers: Answers) =>
     http.post<WorkspaceEvent[]>(`/sessions/${sessionId}/answers`, { answers }),
+};
+
+/** The full workflow; the live UI starts it and answers decisions over the WebSocket. */
+export const workflowApi = {
+  latest: (sessionId: string) => http.get<WorkflowRun | null>(`/sessions/${sessionId}/workflow`),
+  start: (sessionId: string, options: Partial<WorkflowOptions> = {}) =>
+    http.post<WorkflowRun>(`/sessions/${sessionId}/workflow`, options),
+  stop: (sessionId: string) => http.post<WorkflowRun>(`/sessions/${sessionId}/workflow/stop`, {}),
+  decisions: (sessionId: string, pending = false) =>
+    http.get<Decision[]>(`/sessions/${sessionId}/decisions${pending ? "?pending=true" : ""}`),
+  decide: (sessionId: string, answers: Answers) =>
+    http.post<WorkflowRun>(`/sessions/${sessionId}/decisions`, { answers }),
+  ledger: (sessionId: string, versionId: string) =>
+    http.get<LedgerEntry[]>(`/sessions/${sessionId}/versions/${versionId}/ledger`),
 };
 
 export const versionsApi = {

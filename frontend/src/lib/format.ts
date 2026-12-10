@@ -14,7 +14,9 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   return "just now";
 }
 
-export const VERSION_KIND_LABEL = { original: "Original", formatted: "Formatted", edited: "Edited" } as const;
+export const VERSION_KIND_LABEL = {
+  original: "Original", formatted: "Formatted", edited: "Edited", revised: "Revised", humanised: "Humanised", final: "Final",
+} as const;
 
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;

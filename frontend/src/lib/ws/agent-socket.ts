@@ -3,6 +3,9 @@
  *
  *   client → {"command": "run", instructions?, journal_id?, article_type?}
  *            {"command": "answer", answers}
+ *            {"command": "workflow", autopilot?, humanisation?, max_revision_rounds?}
+ *            {"command": "decide", answers}       (decision id → answer)
+ *            {"command": "stop_workflow"}
  *   server → WorkspaceEvent {type, message, data}
  *
  * Commands sent before the socket is open are queued; a dropped connection
@@ -10,7 +13,7 @@
  */
 
 import { appConfig } from "@/config/app.config";
-import type { Answers, WorkspaceEvent } from "@/types/api";
+import type { Answers, WorkflowOptions, WorkspaceEvent } from "@/types/api";
 
 export interface AgentSocketHandlers {
   onEvent: (event: WorkspaceEvent) => void;
@@ -58,6 +61,18 @@ export class AgentSocket {
 
   answer(answers: Answers): void {
     this.send({ command: "answer", answers });
+  }
+
+  workflow(options: Partial<WorkflowOptions> = {}): void {
+    this.send({ command: "workflow", ...options });
+  }
+
+  decide(answers: Answers): void {
+    this.send({ command: "decide", answers });
+  }
+
+  stopWorkflow(): void {
+    this.send({ command: "stop_workflow" });
   }
 
   close(): void {

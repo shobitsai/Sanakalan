@@ -95,7 +95,8 @@ export interface Question {
 
 export type Answers = Record<string, string | null>;
 
-export type WorkspaceEventType = "status" | "warning" | "questions" | "version" | "done" | "error";
+/** stage / decisions: workflow runs (a stage started or finished · the run waits for decisions). */
+export type WorkspaceEventType = "status" | "warning" | "questions" | "version" | "stage" | "decisions" | "done" | "error";
 
 export interface WorkspaceEvent {
   type: WorkspaceEventType;
@@ -104,7 +105,7 @@ export interface WorkspaceEvent {
 }
 
 // ── versions ─────────────────────────────────────────────────────────────
-export type VersionKind = "original" | "formatted" | "edited";
+export type VersionKind = "original" | "formatted" | "edited" | "revised" | "humanised" | "final";
 export type VersionFileName = "pdf" | "tex" | "source" | "manuscript" | "report";
 
 export interface ArtifactRef {
@@ -127,6 +128,8 @@ export interface DocumentVersion {
   validation_passed: boolean | null;
   error_count: number | null;
   warning_count: number | null;
+  created_by_stage: string | null; // workflow stage that produced it
+  changed_sections: string[]; // parts that differ from its parent (impact analysis)
   created_at: string;
 }
 
@@ -175,6 +178,80 @@ export interface RecompileResponse {
   summary: string;
   diagnostics: LatexDiagnostics;
   report: ValidationReport;
+}
+
+// ── workflow ─────────────────────────────────────────────────────────────
+export type WorkflowStatus = "running" | "awaiting_input" | "completed" | "stopped" | "failed";
+export type StageStatus = "pending" | "running" | "waiting" | "completed" | "skipped" | "failed";
+
+export interface StageRecord {
+  name: string;
+  title: string;
+  implemented: boolean; // false: a placeholder that passes the paper through
+  phase: number | null;
+  status: StageStatus;
+  summary: string;
+  version_id: string | null;
+  runs: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface WorkflowOptions {
+  autopilot: boolean;
+  humanisation: boolean;
+  max_revision_rounds: number;
+}
+
+export interface WorkflowRun {
+  id: string;
+  session_id: string;
+  status: WorkflowStatus;
+  current_stage: string | null;
+  options: WorkflowOptions;
+  stages: StageRecord[];
+  base_version_id: string | null;
+  final_version_id: string | null;
+  outcome: string;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type DecisionKind = "choice" | "text" | "approve" | "review_diff";
+export type DecisionStatus = "pending" | "answered" | "skipped" | "cancelled";
+
+export interface Decision {
+  id: string;
+  session_id: string;
+  run_id: string;
+  key: string;
+  stage: string;
+  kind: DecisionKind;
+  prompt: string;
+  reason: string;
+  options: { id: string; label: string; description: string }[];
+  recommended: string | null;
+  placeholder: string;
+  allow_skip: boolean;
+  autopilot: boolean;
+  status: DecisionStatus;
+  answer: string | null;
+  answered_by: "user" | "autopilot" | null;
+  created_at: string;
+  answered_at: string | null;
+}
+
+export type CheckFamily = "formatting" | "similarity" | "review" | "approval";
+
+export interface LedgerEntry {
+  id: string;
+  version_id: string;
+  check_family: CheckFamily;
+  status: "passed" | "failed" | "skipped";
+  summary: string;
+  details: Record<string, unknown>;
+  created_at: string;
 }
 
 // ── system ───────────────────────────────────────────────────────────────

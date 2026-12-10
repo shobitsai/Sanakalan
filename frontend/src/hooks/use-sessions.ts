@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import useSWR, { mutate } from "swr";
 
 import { appConfig } from "@/config/app.config";
-import { sessionsApi, versionsApi } from "@/lib/api";
+import { sessionsApi, versionsApi, workflowApi } from "@/lib/api";
 import { keys } from "@/hooks/keys";
 
 export function useSessions() {
@@ -42,6 +42,13 @@ export function useSession(sessionId: string) {
   };
 }
 
+/** The session's latest workflow run and the decisions it waits for. */
+export function useWorkflow(sessionId: string) {
+  const run = useSWR(keys.workflow(sessionId), () => workflowApi.latest(sessionId));
+  const decisions = useSWR(keys.decisions(sessionId), () => workflowApi.decisions(sessionId, true));
+  return { run: run.data ?? null, pending: decisions.data ?? [] };
+}
+
 /** Re-fetch every view of a session (after a run step, an upload, a recompile …). */
 export async function refreshSession(sessionId: string): Promise<void> {
   await Promise.all([
@@ -49,6 +56,8 @@ export async function refreshSession(sessionId: string): Promise<void> {
     mutate(keys.messages(sessionId)),
     mutate(keys.versions(sessionId)),
     mutate(keys.questions(sessionId)),
+    mutate(keys.workflow(sessionId)),
+    mutate(keys.decisions(sessionId)),
     mutate(keys.sessions),
   ]);
 }

@@ -14,6 +14,8 @@ from app.agent import FormattingAgent
 from app.config import Settings
 from app.formatting import LatexCompiler
 from app.journals import JournalCatalog
+from app.requirements.parser import GuidelineParser
+from app.requirements.ports import RequirementsRepository
 from app.similarity import SimilarityEngine
 from app.validation import FormattingValidator, ValidationLedger
 from app.versions import VersionStore
@@ -41,11 +43,13 @@ def build_stages(
     validator: FormattingValidator,
     similarity: SimilarityEngine,
     ledger: ValidationLedger,
+    guideline_parser: GuidelineParser,
+    requirements: RequirementsRepository,
 ) -> list[Stage]:
     revision = RevisionStage()
     return [
         IntakeStage(versions),
-        RequirementsStage(journals, versions),
+        RequirementsStage(journals, versions, validator, guideline_parser, requirements),
         PlanStage(),
         BaselineStage(versions, similarity, ledger),
         revision,

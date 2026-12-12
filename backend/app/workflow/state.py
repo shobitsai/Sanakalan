@@ -27,6 +27,8 @@ class WorkflowState(TypedDict, total=False):
     current_version_id: str  # newest version this run produced (or the base)
     final_version_id: Optional[str]
     # ── stage results ─────────────────────────────────────────
+    requirements: dict[str, Any]  # the approved set: {"set_id", "number", "overrides"}
+    requirements_draft: dict[str, Any]  # while the Requirements stage waits for conflict decisions
     plan: dict[str, Any]
     similarity: dict[str, Any]  # baseline SimilarityReport
     finding_decisions: dict[str, Optional[str]]  # finding id → rewrite / cite / retain (for the Revision Agent)
@@ -39,7 +41,13 @@ class WorkflowState(TypedDict, total=False):
     asking: list[dict[str, Any]]  # DecisionRequests the run is about to wait for
     return_to: Optional[str]  # stage that asked the user (run again with the answers)
     answers: dict[str, Optional[str]]  # its answers: decision key → option id / text
+    preanswered: dict[str, Optional[str]]  # answers autopilot gave while the rest waits for the user
     goto: Optional[str]  # routing override: a stage name or STOP
+
+
+def approved_overrides(state: WorkflowState) -> dict[str, Any]:
+    """The rule overrides the user approved in the Requirements stage (layered on the journal profile)."""
+    return dict((state.get("requirements") or {}).get("overrides") or {})
 
 
 def options_of(state: WorkflowState) -> WorkflowOptions:

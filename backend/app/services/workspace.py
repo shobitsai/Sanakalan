@@ -9,6 +9,7 @@ each member is a focused service:
     runs       Formatting Agent runs (in the background): start → questions → answers → FORMATTED version
     versions   read / download / DOCX export / recompile edits → EDITED version
     workflow   the full workflow (in the background): stages → decisions → answers → FINAL version
+    requirements  a paper's journal guidelines (text / web page / PDF) and approved requirement sets
 """
 
 from __future__ import annotations
@@ -17,13 +18,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.agent import FormattingAgent
+from app.config import RequirementsSettings
 from app.db.repositories import AppRepository
 from app.documents import DocumentProcessor
 from app.formatting import DocumentConverter, LatexCompiler
 from app.journals import JournalCatalog
+from app.requirements.parser import GuidelineParser
 from app.services.chat import ChatLog
 from app.similarity import SimilarityEngine
 from app.services.intake import DocumentIntakeService
+from app.services.requirements import RequirementsService
 from app.services.run_events import RunEventBroker
 from app.services.runs import FormattingRunService
 from app.services.sessions import SessionService
@@ -42,6 +46,7 @@ class Workspace:
     runs: FormattingRunService
     versions: VersionService
     workflow: WorkflowService
+    requirements: RequirementsService
 
     @classmethod
     def assemble(
@@ -57,15 +62,19 @@ class Workspace:
         similarity: SimilarityEngine,
         checkpointer: Any,
         workflow_options: WorkflowOptions,
+        guideline_parser: GuidelineParser,
+        requirements_settings: RequirementsSettings,
         max_sessions_listed: int,
         default_session_title: str,
     ) -> "Workspace":
         chat = ChatLog(repository)
         sessions = SessionService(repository, store, journals, chat, max_sessions_listed, default_session_title)
         events = RunEventBroker()  # one live stream per session, for chat and workflow runs
-        runs = FormattingRunService(sessions, store, agent, chat, events=events, workflows=repository)
+        runs = FormattingRunService(sessions, store, agent, chat, events=events, workflows=repository,
+                                    requirements=repository)
         graph = build_workflow_graph(checkpointer, agent=agent, versions=store, journals=journals, compiler=compiler,
-                                     validator=validator, similarity=similarity, ledger=repository)
+                                     validator=validator, similarity=similarity, ledger=repository,
+                                     guideline_parser=guideline_parser, requirements=repository)
         return cls(
             sessions=sessions,
             intake=DocumentIntakeService(sessions, journals, documents, store, chat),
@@ -74,6 +83,7 @@ class Workspace:
             workflow=WorkflowService(sessions, store, chat, graph, repository, repository, repository,
                                      runs, events,
                                      workflow_options),
+            requirements=RequirementsService(sessions, repository, guideline_parser, requirements_settings),
         )
 
     async def delete_session(self, session_id: str) -> None:

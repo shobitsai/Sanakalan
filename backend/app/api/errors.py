@@ -29,6 +29,9 @@ from app.formatting.errors import (
 from app.services.errors import (
     ArtifactNotFoundError,
     AwaitingAnswersError,
+    GuidelineNotFoundError,
+    GuidelineParsingError,
+    GuidelineUnreadableError,
     InvalidDecisionAnswerError,
     NoDocumentError,
     NotAwaitingDecisionsError,
@@ -72,6 +75,9 @@ _STATUS_CODES: dict[type[Exception], int] = {
     NotAwaitingDecisionsError: 409,
     UnknownDecisionError: 422,
     InvalidDecisionAnswerError: 422,
+    GuidelineNotFoundError: 404,
+    GuidelineUnreadableError: 422,
+    GuidelineParsingError: 502,
 }
 
 

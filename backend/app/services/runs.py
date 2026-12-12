@@ -20,6 +20,7 @@ from typing import AsyncIterator, Optional
 from app.agent import AgentEvent, Answers, FormattingAgent, Question
 from app.agent.state import FormattingState, manuscript_of, report_of
 from app.db.models import DocumentVersion, MessageRole, SessionStatus, VersionKind
+from app.requirements.ports import RequirementsRepository
 from app.services.chat import ChatLog
 from app.services.errors import (
     NoDocumentError,
@@ -57,6 +58,7 @@ class FormattingRunService:
         chat: ChatLog,
         events: Optional[RunEventBroker] = None,
         workflows: Optional[WorkflowRepository] = None,
+        requirements: Optional[RequirementsRepository] = None,
     ) -> None:
         self._sessions = sessions
         self._versions = versions
@@ -64,6 +66,7 @@ class FormattingRunService:
         self._chat = chat
         self._events = events or RunEventBroker()  # shared with workflow runs: one stream per session
         self._workflows = workflows  # a session runs one thing at a time
+        self._requirements = requirements  # the paper's approved requirements, if any
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     async def start(
@@ -93,12 +96,22 @@ class FormattingRunService:
             "journal_id": session.journal_id,
             "article_type": session.article_type,
             "instructions": instructions,
+            "overrides": await self._approved_overrides(session_id, session.journal_id, session.article_type),
             "manuscript": (await self._versions.read_manuscript(base)).model_dump(mode="json"),
             "base_formatted": base.kind != VersionKind.ORIGINAL and (base.journal_id, base.article_type)
                               == (session.journal_id, session.article_type),
         }
         self._launch(session_id, run_id, self._agent.start(run_id, initial))
         return run_id
+
+    async def _approved_overrides(self, session_id: str, journal_id: str, article_type: str) -> dict:
+        """The latest requirements approved in a workflow run, if they were for this journal and article type."""
+        if self._requirements is None:
+            return {}
+        latest = await self._requirements.latest_requirement_set(session_id)
+        if latest is None or (latest.journal_id, latest.article_type) != (journal_id, article_type):
+            return {}
+        return dict(latest.overrides)
 
     async def answer(self, session_id: str, answers: Answers) -> str:
         """Resume the run that is waiting for the user's answers; returns the run id."""

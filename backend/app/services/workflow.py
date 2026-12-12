@@ -107,8 +107,10 @@ class WorkflowService:
             session_id=session_id, options=options, stages=self._graph.stage_records(), base_version_id=base.id,
         ))
         await self._sessions.update(session_id, status=SessionStatus.RUNNING, active_run_id=None)
-        await self._chat.say(session_id, MessageRole.USER, "Run the full workflow"
-                             + (" on autopilot." if options.autopilot else "."), workflow_run_id=run.id)
+        request = "Run the full workflow" + (" on autopilot." if options.autopilot else ".")
+        if options.instructions.strip():
+            request += f"\n\nMy requirements: {options.instructions.strip()}"
+        await self._chat.say(session_id, MessageRole.USER, request, workflow_run_id=run.id)
         self._launch(run, self._graph.start(run.id, {
             "run_id": run.id, "session_id": session_id, "journal_id": session.journal_id,
             "article_type": session.article_type, "options": options.model_dump(mode="json"),

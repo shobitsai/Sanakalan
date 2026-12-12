@@ -3,7 +3,7 @@ agent_ws.py — Live Formatting Agent runs over a WebSocket
 ============================================================
 Client → {"command": "run", "instructions"?, "journal_id"?, "article_type"?}
          {"command": "answer", "answers": {question_id: answer | null}}
-         {"command": "workflow", "autopilot"?, "humanisation"?, "max_revision_rounds"?}   full workflow
+         {"command": "workflow", "autopilot"?, "humanisation"?, "max_revision_rounds"?, "instructions"?}  full workflow
          {"command": "decide", "answers": {decision_id: answer | null}}
          {"command": "stop_workflow"}
 Server → WorkspaceEvent JSON: {"type": status|warning|questions|version|stage|decisions|done|error, "message", "data"}
@@ -32,7 +32,7 @@ router = APIRouter(tags=["WebSockets"])
 
 # Errors the user can act on — reported to the client, the socket stays open
 _USER_ERRORS = (WorkspaceError, JournalError, DocumentError, FormattingError, ValidationError)
-_WORKFLOW_OPTIONS = ("autopilot", "humanisation", "max_revision_rounds")
+_WORKFLOW_OPTIONS = ("autopilot", "humanisation", "max_revision_rounds", "instructions")
 
 
 async def _forward_events(websocket: WebSocket, workspace: Workspace, session_id: str) -> None:

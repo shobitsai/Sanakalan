@@ -119,6 +119,10 @@ async def test_formatting_questions_become_decisions(make_workspace):
     ws = make_workspace()
     session, _ = await _paper(ws, journal="elsevier")
     await _start(ws, session.id, autopilot=True)
+    # the Requirements stage finds what the paper lacks first (HITL-1, never autopilot): keep the rules
+    keys = await _pending_keys(ws, session.id)
+    assert "document:front_matter.highlights" in keys and all(k.startswith("document:") for k in keys)
+    await _decide(ws, session.id, lambda d: "fix")
     pending = await ws.workflow.decisions(session.id, pending_only=True)
     assert pending and all(d.stage == "formatting" and not d.autopilot for d in pending)
     assert "front_matter.highlights:highlights" in {d.key for d in pending}

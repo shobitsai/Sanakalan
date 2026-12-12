@@ -45,6 +45,7 @@ from app.agent.summary import summarize, summarize_unchanged
 from app.formatting import CompileResult, DocumentRenderer, LatexCompiler
 from app.journals import JournalCatalog, JournalRequirements
 from app.journals.merge import deep_merge
+from app.requirements.conflicts import check_request
 from app.validation import FormattingValidator, ValidationSubject
 
 SETTING_PREFIX = "setting:"
@@ -145,23 +146,27 @@ class FormattingAgent:
         manuscript = manuscript_of(state)
         interpreted = await self._deps.interpreter.interpret(instructions, requirements, outline(manuscript))
         questions, notes = [], []
+        overrides = dict(update["overrides"])
         for change in interpreted.changes:
-            setting = SETTINGS[change.setting]
-            try:
-                value = setting.parse(change.value)
-            except ValueError as exc:
-                notes.append(f"Ignored “{change.quote or change.value}”: {exc}.")
+            check = check_request(change.setting, change.value, requirements)  # shared with the Requirements stage
+            setting, value, current = check.setting, check.value, check.current
+            if check.outcome == "invalid":
+                notes.append(f"Ignored “{change.quote or change.value}”: {check.error}.")
                 continue
-            current = setting.current(requirements)
-            if value == current:
-                notes.append(f"The {setting.label} is already {current}.")
+            if check.outcome == "same":
+                notes.append(f"The {setting.label} is already {setting.describe(current)}.")
+                continue
+            if check.outcome == "adds":  # the journal sets nothing here: nothing to choose between
+                overrides = deep_merge(overrides, setting.override(value))
+                notes.append(f"Using {setting.label} = {setting.describe(value)} (the journal sets none).")
                 continue
             questions.append(Question(
                 id=f"{SETTING_PREFIX}{change.setting}", kind="choice",
-                prompt=f"{requirements.name} specifies {setting.label} = {current}, but you asked for {value}. Which should I use?",
+                prompt=(f"{requirements.name} specifies {setting.label} = {setting.describe(current)}, "
+                        f"but you asked for {setting.describe(value)}. Which should I use?"),
                 reason=change.quote,
-                options=[QuestionOption(id=FOLLOW_JOURNAL, label=f"Follow the journal ({current})"),
-                         QuestionOption(id=FOLLOW_REQUEST, label=f"Use {value} anyway")],
+                options=[QuestionOption(id=FOLLOW_JOURNAL, label=f"Follow the journal ({setting.describe(current)})"),
+                         QuestionOption(id=FOLLOW_REQUEST, label=f"Use {setting.describe(value)} anyway")],
                 recommended=FOLLOW_JOURNAL,
                 context={"setting": change.setting, "value": json.dumps(value)},
             ).model_dump())
@@ -169,7 +174,8 @@ class FormattingAgent:
         if len(interpreted.content_ops) > len(ops):
             notes.append(f"I make at most {len(ops)} content changes per message — send the rest separately.")
         notes += [f"I can't do this here: {item}." for item in interpreted.out_of_scope]
-        return {**update, "pending": questions, "notes": notes, "edit_requests": [op.model_dump() for op in ops]}
+        return {**update, "overrides": overrides, "pending": questions, "notes": notes,
+                "edit_requests": [op.model_dump() for op in ops]}
 
     async def _edit_content(self, state: FormattingState) -> dict:
         """Carry out the content operations — each changes ONE thing and is verified to change nothing else."""
@@ -207,7 +213,7 @@ class FormattingAgent:
                 if answer == FOLLOW_REQUEST:
                     value = json.loads(question.context["value"])
                     overrides = deep_merge(overrides, setting.override(value))
-                    notes.append(f"Using {setting.label} = {value} as you asked (overrides the journal).")
+                    notes.append(f"Using {setting.label} = {setting.describe(value)} as you asked (overrides the journal).")
                 else:
                     notes.append(f"Kept the journal's {setting.label}.")
                 continue

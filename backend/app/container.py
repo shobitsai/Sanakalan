@@ -28,6 +28,7 @@ from app.formatting.factory import build_compiler, build_converter, build_render
 from app.journals import JournalCatalog
 from app.journals.factory import build_journal_catalog
 from app.llm import AbstractLLMProvider, build_llm_provider
+from app.requirements.parser import LLMGuidelineParser
 from app.services.workspace import Workspace
 from app.similarity import SimilarityEngine
 from app.similarity.factory import build_similarity_engine
@@ -87,6 +88,9 @@ class Container:
                 repository=repository, store=versions, journals=journals, documents=documents,
                 agent=agent, compiler=compiler, validator=validator, converter=converter,
                 similarity=similarity, checkpointer=checkpointer, workflow_options=default_options(settings),
+                guideline_parser=LLMGuidelineParser(llm_provider, settings.requirements.parse_chunk_chars,
+                                                    settings.requirements.parse_max_chunks),
+                requirements_settings=settings.requirements,
                 max_sessions_listed=settings.workspace.max_sessions_listed,
                 default_session_title=settings.workspace.default_session_title,
             )

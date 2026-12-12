@@ -13,7 +13,9 @@ graph.py — The workflow as a deterministic LangGraph graph
   with interrupt(); the checkpointer keeps it (across restarts with
   PostgreSQL) until the answers arrive, then the same stage runs again.
 * Autopilot answers decisions marked `autopilot` with their recommended
-  option inside the stage's node — no pause.
+  option inside the stage's node — no pause. When a stage asks routine and
+  real decisions together, only the real ones are asked; the stage then
+  gets both sets of answers at once.
 * Nothing is persisted here: progress is streamed as WorkflowEvents and
   recorded by the workflow service.
 """
@@ -81,26 +83,38 @@ class WorkflowGraph:
                 stages=self.stage_records(),
                 emit=lambda message, type_="status": write({"type": type_, "message": message, "data": {}}),
             )
-            answers: DecisionAnswers = (state.get("answers") or {}) if state.get("return_to") == stage.name else {}
+            answers: DecisionAnswers = {}
+            if state.get("return_to") == stage.name:  # resumed: the user's answers + what autopilot answered before
+                answers = {**(state.get("preanswered") or {}), **(state.get("answers") or {})}
             write(_stage_event(stage, StageStatus.RUNNING, "", resumed=bool(answers)))
 
             update: dict[str, Any] = {}
             outcome = await stage.run(state, answers, ctx)
-            while outcome.decisions and options.autopilot and all(d.autopilot and d.recommended for d in outcome.decisions):
-                auto = {d.key: d.recommended for d in outcome.decisions}
+            auto: DecisionAnswers = {}
+            while outcome.decisions and options.autopilot:
+                routine = [d for d in outcome.decisions if d.autopilot and d.recommended]
+                if not routine:
+                    break
+                auto = {d.key: d.recommended for d in routine}
                 write({"type": "autopilot", "message": f"Autopilot answered {len(auto)} decision(s) in {stage.title}.",
-                       "data": {"stage": stage.name, "requests": [d.model_dump(mode="json") for d in outcome.decisions],
+                       "data": {"stage": stage.name, "requests": [d.model_dump(mode="json") for d in routine],
                                 "answers": auto}})
                 update.update(outcome.update)
+                if len(routine) < len(outcome.decisions):  # the rest needs the user; the stage gets all answers at once
+                    break
                 outcome = await stage.run({**state, **update}, auto, ctx)
+                auto = {}
             update.update(outcome.update)
 
-            if outcome.decisions:
-                write(_stage_event(stage, StageStatus.WAITING, outcome.summary))
-                return {**update, "asking": [d.model_dump(mode="json") for d in outcome.decisions],
+            asking = [d for d in outcome.decisions if d.key not in auto]
+            if asking:
+                summary = (f"{len(asking)} decision(s) for you; autopilot answered {len(auto)}." if auto
+                           else outcome.summary)
+                write(_stage_event(stage, StageStatus.WAITING, summary))
+                return {**update, "asking": [d.model_dump(mode="json") for d in asking], "preanswered": auto,
                         "return_to": stage.name, "answers": {}, "goto": None}
             write(_stage_event(stage, outcome.status, outcome.summary, version_id=outcome.version_id))
-            return {**update, "asking": [], "return_to": None, "answers": {}, "goto": outcome.goto}
+            return {**update, "asking": [], "preanswered": {}, "return_to": None, "answers": {}, "goto": outcome.goto}
         return node
 
     @staticmethod

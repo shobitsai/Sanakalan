@@ -27,7 +27,7 @@ from app.validation import CheckFamily, LedgerStatus, ValidationLedger, Validati
 from app.versions import MEDIA_TYPES, PDF, REPORT, TEX, VersionFile, VersionStore
 from app.workflow.impact import changed_parts
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
-from app.workflow.state import WorkflowState
+from app.workflow.state import WorkflowState, approved_overrides
 
 T = TypeVar("T")
 _END = object()
@@ -126,6 +126,7 @@ class FormattingStage(Stage):
         return {
             "session_id": state["session_id"], "base_version_id": base.id,
             "journal_id": state["journal_id"], "article_type": state["article_type"], "instructions": "",
+            "overrides": approved_overrides(state),  # the requirements approved in the Requirements stage
             "manuscript": (await self._versions.read_manuscript(base)).model_dump(mode="json"),
             "base_formatted": False,
         }

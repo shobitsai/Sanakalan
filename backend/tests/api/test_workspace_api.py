@@ -116,3 +116,23 @@ def test_errors_have_a_consistent_shape(client):
     assert client.post("/api/sessions", json={"journal_id": "nope"}).json()["error"] == "journal_not_found"
     assert client.get(f"/api/sessions/{sid}/versions/nope").json()["error"] == "version_not_found"
     assert client.post(f"/api/sessions/{sid}/document", data={}).status_code == 422
+
+
+def test_guidelines_api(client):
+    sid = _new_session(client)["id"]
+    added = client.post(f"/api/sessions/{sid}/guidelines", json={"text": "Submit online.", "label": "Guide"})
+    assert added.status_code == 201
+    body = added.json()
+    assert (body["label"], body["kind"], body["chars"], body["rules"]) == ("Guide", "text", 14, [])
+    assert "text" not in body  # the full text stays on the server
+    assert [g["id"] for g in client.get(f"/api/sessions/{sid}/guidelines").json()] == [body["id"]]
+
+    assert client.post(f"/api/sessions/{sid}/guidelines", json={"text": "a", "url": "https://x.org"}).status_code == 422
+    assert client.post(f"/api/sessions/{sid}/guidelines", json={"url": "http://localhost/x"}).status_code == 422
+    uploaded = client.post(f"/api/sessions/{sid}/guidelines/file", files={"file": ("g.txt", b"Use 10 pages.", "text/plain")})
+    assert uploaded.status_code == 201 and uploaded.json()["kind"] == "text"
+
+    assert client.delete(f"/api/sessions/{sid}/guidelines/{body['id']}").status_code == 204
+    assert client.delete(f"/api/sessions/{sid}/guidelines/{body['id']}").status_code == 404
+    assert client.get(f"/api/sessions/{sid}/requirements").json() == []
+    assert client.get("/api/sessions/nope/guidelines").status_code == 404

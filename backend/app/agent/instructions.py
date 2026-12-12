@@ -3,7 +3,8 @@ instructions.py — Turning the user's free-text instructions into actions
 ==========================================================================
 The LLM maps a message to two kinds of typed, validated actions:
 
-* layout settings — a fixed allow-list (columns, font size, ...);
+* rule settings — the allow-list shared with journal guidelines
+  (app/requirements/settings.py: columns, font size, page limit, ...);
 * content operations, each aimed at one place in the paper's outline:
   rewrite a part (title, abstract, a section, a paragraph, a reference),
   add a section / paragraph / reference, or remove one.
@@ -16,8 +17,7 @@ scope.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import Any, Callable, Literal, Optional
+from typing import Literal, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
@@ -25,55 +25,12 @@ from pydantic import BaseModel, Field
 from app.agent.content_parts import PartInfo
 from app.journals.models import JournalRequirements
 from app.llm import AbstractLLMProvider
-
-
-def _parse_bool(raw: str) -> bool:
-    value = raw.strip().casefold()
-    if value in {"true", "yes", "on", "1", "enable", "enabled"}:
-        return True
-    if value in {"false", "no", "off", "0", "disable", "disabled"}:
-        return False
-    raise ValueError(f"'{raw}' is not yes/no")
-
-
-def _parse_choice(*allowed: Any) -> Callable[[str], Any]:
-    def parse(raw: str) -> Any:
-        for option in allowed:
-            if str(option).casefold() == raw.strip().casefold():
-                return option
-        raise ValueError(f"'{raw}' is not one of {', '.join(map(str, allowed))}")
-    return parse
-
-
-@dataclass(frozen=True)
-class Setting:
-    section: str  # JournalRequirements group, e.g. 'layout'
-    field: str
-    label: str
-    parse: Callable[[str], Any]
-
-    def current(self, requirements: JournalRequirements) -> Any:
-        return getattr(getattr(requirements, self.section), self.field)
-
-    def override(self, value: Any) -> dict[str, Any]:
-        return {self.section: {self.field: value}}
-
-
-SETTINGS: dict[str, Setting] = {
-    "columns": Setting("layout", "columns", "number of columns", _parse_choice(1, 2)),
-    "font_size_pt": Setting("layout", "font_size_pt", "body font size (pt)", lambda raw: int(float(raw))),
-    "line_spacing": Setting("layout", "line_spacing", "line spacing", float),
-    "paper": Setting("layout", "paper", "paper size", _parse_choice("a4", "letter")),
-    "double_blind": Setting("submission", "double_blind", "anonymous (double-blind) submission", _parse_bool),
-    "line_numbers": Setting("submission", "line_numbers", "line numbers", _parse_bool),
-}
-
-SettingName = Literal["columns", "font_size_pt", "line_spacing", "paper", "double_blind", "line_numbers"]
+from app.requirements.settings import SETTINGS, SettingName
 
 
 class RequestedChange(BaseModel):
     setting: SettingName
-    value: str = Field(description="Requested value, e.g. '1', '11', 'a4', 'true'")
+    value: str = Field(description="Requested value, e.g. '1', '11', 'a4', 'true', '12'")
     quote: str = Field(default="", description="The part of the instruction that asked for it")
 
 
@@ -112,8 +69,9 @@ class InstructionInterpreter(ABC):
 
 _SYSTEM = """You turn a researcher's message about their paper into structured actions.
 
-1. Layout settings — allowed names: {settings}.
-   Only when explicitly asked. Values must be plain: numbers ('1', '11', '1.5'), 'a4'/'letter', 'true'/'false'.
+1. Rule settings — allowed names: {settings}.
+   Only when explicitly asked. Values must be plain: numbers ('1', '11', '1.5', '12'), 'a4'/'letter', 'true'/'false',
+   'numeric'/'author-year', or 'no limit'.
 
 2. Content operations on the paper. Its parts (id: name, size; indentation = subsection):
 {outline}
@@ -167,7 +125,8 @@ class LLMInstructionInterpreter(InstructionInterpreter):
     async def interpret(
         self, instructions: str, requirements: JournalRequirements, outline: list[PartInfo]
     ) -> InterpretedInstructions:
-        settings = ", ".join(f"{name} ({s.label}, currently {s.current(requirements)})" for name, s in SETTINGS.items())
+        settings = ", ".join(f"{name} ({s.label}, currently {s.describe(s.current(requirements))})"
+                             for name, s in SETTINGS.items())
         system = _SYSTEM.format(settings=settings, outline=_outline_lines(outline), max_ops=self._max_ops)
         try:
             return await self._llm.ainvoke([SystemMessage(content=system),

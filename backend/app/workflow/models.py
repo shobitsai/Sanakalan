@@ -58,6 +58,8 @@ class WorkflowOptions(BaseModel):
     autopilot: bool = Field(default=False, description="Auto-accept recommended plan / edit decisions")
     humanisation: bool = Field(default=False, description="Run the opt-in readability pass")
     max_revision_rounds: int = Field(default=2, ge=0, le=5)
+    instructions: str = Field(default="", max_length=4000,
+                              description="The author's own requirements, e.g. 'at most 12 pages'")
 
 
 class WorkflowRun(BaseModel):

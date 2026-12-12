@@ -178,6 +178,16 @@ class WorkflowSettings(BaseModel):
     autopilot_default: bool = False  # auto-accept recommended plan/edit decisions (never conflicts or approval)
 
 
+class RequirementsSettings(BaseModel):
+    """Journal guidelines (text / web page / PDF) and the Requirements stage."""
+
+    guideline_max_chars: int = 200_000  # longer guideline documents are refused
+    parse_chunk_chars: int = 12_000  # guidelines are read by the LLM in pieces of about this size
+    parse_max_chunks: int = 8  # ... and at most this many pieces (the rest is not read)
+    fetch_timeout_s: float = 20.0
+    fetch_max_bytes: int = 10_000_000
+
+
 class SimilaritySettings(BaseModel):
     """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
 
@@ -261,6 +271,7 @@ class Settings(BaseSettings):
     workspace: WorkspaceSettings = Field(default_factory=WorkspaceSettings)
     workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
     similarity: SimilaritySettings = Field(default_factory=SimilaritySettings)
+    requirements: RequirementsSettings = Field(default_factory=RequirementsSettings)
 
     # ── Convenience accessors ─────────────────────────────────
 

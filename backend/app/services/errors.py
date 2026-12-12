@@ -63,3 +63,17 @@ class UnknownDecisionError(WorkspaceError):
 class InvalidDecisionAnswerError(WorkspaceError):
     def __init__(self, prompt: str, problem: str) -> None:
         super().__init__(f"“{prompt}”: {problem}")
+
+
+class GuidelineNotFoundError(WorkspaceError):
+    def __init__(self, guideline_id: str) -> None:
+        super().__init__(f"Guideline '{guideline_id}' not found")
+
+
+class GuidelineUnreadableError(WorkspaceError):
+    """The guideline could not be read (bad link, unreachable page, empty, too long or not a PDF)."""
+
+
+class GuidelineParsingError(WorkspaceError):
+    def __init__(self) -> None:
+        super().__init__("The language model could not read the guidelines right now — try again in a moment")

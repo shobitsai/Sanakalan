@@ -34,7 +34,7 @@ from app.versions import TEX, VersionStore
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
 from app.workflow.stages.baseline import COUNCIL_PENDING, similarity_result
 from app.workflow.stages.formatting import formatting_result
-from app.workflow.state import STOP, WorkflowState, options_of
+from app.workflow.state import STOP, WorkflowState, approved_overrides, options_of
 
 KEY = "final.escalate"
 ACCEPT, STOP_OPTION = "accept", "stop"
@@ -75,7 +75,7 @@ class FinalValidationStage(Stage):
         version = await self._versions.get(state["current_version_id"])
         ctx.status(f"Checking V{version.number} against every check family...")
         results = await self._ledger.list_results(version.id)  # this exact version only
-        formatting = latest_result(results, CheckFamily.FORMATTING) or await self._validate(version, ctx)
+        formatting = latest_result(results, CheckFamily.FORMATTING) or await self._validate(version, state, ctx)
         similarity = latest_result(results, CheckFamily.SIMILARITY) or await self._similarity_check(version, state, ctx)
         review = latest_result(results, CheckFamily.REVIEW) or await self._ledger.add_result(ValidationResult(
             session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.REVIEW,
@@ -105,7 +105,7 @@ class FinalValidationStage(Stage):
             allow_skip=False, autopilot=False,
         )], summary=f"V{version.number}: {overview}.", update={"final_check": verdict})
 
-    async def _validate(self, version: DocumentVersion, ctx: StageContext) -> ValidationResult:
+    async def _validate(self, version: DocumentVersion, state: WorkflowState, ctx: StageContext) -> ValidationResult:
         """Formatting checks for a version that has none recorded (compile its LaTeX and validate it)."""
         latex = await self._versions.read_text(version, TEX)
         if latex is None:
@@ -113,7 +113,8 @@ class FinalValidationStage(Stage):
                 session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.FORMATTING,
                 status=LedgerStatus.FAILED, summary="This version has not been formatted yet.",
             ))
-        requirements = self._journals.resolve(version.journal_id, version.article_type)
+        requirements = self._journals.resolve(version.journal_id, version.article_type,
+                                              approved_overrides(state) or None)
         build = await self._compiler.compile(latex, requirements.template.engine)
         manuscript = await self._versions.read_manuscript(version)
         report = self._validator.validate(ValidationSubject(manuscript, requirements, latex, build, version.id))

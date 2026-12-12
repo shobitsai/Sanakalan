@@ -129,3 +129,18 @@ class FakeConverter:
     async def to_docx(self, latex_source: str) -> bytes:
         self.sources.append(latex_source)
         return b"PK fake docx"
+
+
+class FakeGuidelineParser:
+    """Finds the given rules in any text (`rules`: list of (setting, value, quote)); records what it read."""
+
+    def __init__(self, rules=(), error: Exception | None = None) -> None:
+        self.rules, self.error, self.read = list(rules), error, []
+
+    async def extract(self, text: str):
+        from app.requirements.models import ExtractedRule
+
+        self.read.append(text)
+        if self.error:
+            raise self.error
+        return [ExtractedRule(setting=s, value=v, quote=q) for s, v, q in self.rules if q in text]

@@ -95,10 +95,11 @@ def make_workspace(tmp_path, make_agent, catalog):
     from app.storage.local_storage import LocalArtifactStorage
     from app.versions import VersionStore
     from app.workflow.models import WorkflowOptions
-    from tests.stubs import FakeConverter
+    from app.config import RequirementsSettings
+    from tests.stubs import FakeConverter, FakeGuidelineParser
 
     def _make(compiler=None, repository=None, storage=None, converter=None, interpreter=None, similarity=None,
-              workflow_options=None, checkpointer=None):
+              workflow_options=None, checkpointer=None, guideline_parser=None):
         repository = repository or InMemoryRepository()
         storage = storage or LocalArtifactStorage(tmp_path / "storage")
         compiler = compiler or FakeCompiler()
@@ -115,6 +116,8 @@ def make_workspace(tmp_path, make_agent, catalog):
             similarity=similarity or UnavailableSimilarityEngine(),
             checkpointer=checkpointer or InMemorySaver(),
             workflow_options=workflow_options or WorkflowOptions(),
+            guideline_parser=guideline_parser or FakeGuidelineParser(),
+            requirements_settings=RequirementsSettings(),
             max_sessions_listed=50,
             default_session_title="Untitled paper",
         )

@@ -1,7 +1,8 @@
 """
 workflow.py — Full workflow runs and their decisions (REST)
 ==============================================================
-POST /sessions/{id}/workflow             start a run (options: autopilot, humanisation, revision rounds)
+POST /sessions/{id}/workflow             start a run (options: autopilot, humanisation, revision rounds,
+                                         your own requirements)
 GET  /sessions/{id}/workflow             the latest run (status, stage timeline, final version) or null
 POST /sessions/{id}/workflow/stop        stop the active run
 GET  /sessions/{id}/decisions            decisions of the latest run (?pending=true: waiting for you)
@@ -29,6 +30,8 @@ class WorkflowRequest(BaseModel):
     autopilot: Optional[bool] = None
     humanisation: Optional[bool] = None
     max_revision_rounds: Optional[int] = Field(default=None, ge=0, le=5)
+    instructions: Optional[str] = Field(default=None, max_length=4000,
+                                        description="Your own requirements, e.g. 'at most 12 pages'")
 
 
 class DecideRequest(BaseModel):

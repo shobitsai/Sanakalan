@@ -26,6 +26,7 @@ from app.formatting import DocumentConverter, LatexCompiler
 from app.journals import JournalCatalog
 from app.requirements.parser import GuidelineParser
 from app.review import ReviewCouncil
+from app.revision import RevisionAgent
 from app.services.chat import ChatLog
 from app.similarity import SimilarityEngine
 from app.services.intake import DocumentIntakeService
@@ -69,8 +70,10 @@ class Workspace:
         guideline_parser: GuidelineParser,
         requirements_settings: RequirementsSettings,
         council: ReviewCouncil,
+        reviser: RevisionAgent,
         max_sessions_listed: int,
         default_session_title: str,
+        revert_drop: float = 0.25,
     ) -> "Workspace":
         chat = ChatLog(repository)
         sessions = SessionService(repository, store, journals, chat, max_sessions_listed, default_session_title)
@@ -80,7 +83,8 @@ class Workspace:
         graph = build_workflow_graph(checkpointer, agent=agent, versions=store, journals=journals, compiler=compiler,
                                      validator=validator, similarity=similarity, ledger=repository,
                                      guideline_parser=guideline_parser, requirements=repository,
-                                     council=council, reviews=repository)
+                                     council=council, reviews=repository, reviser=reviser,
+                                     revert_drop=revert_drop)
         return cls(
             sessions=sessions,
             intake=DocumentIntakeService(sessions, journals, documents, store, chat),

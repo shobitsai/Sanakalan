@@ -17,6 +17,7 @@ from app.journals import JournalCatalog
 from app.requirements.parser import GuidelineParser
 from app.requirements.ports import RequirementsRepository
 from app.review import ReviewCouncil, ReviewRepository
+from app.revision import RevisionAgent
 from app.similarity import SimilarityEngine
 from app.validation import FormattingValidator, ValidationLedger
 from app.versions import VersionStore
@@ -49,8 +50,10 @@ def build_stages(
     requirements: RequirementsRepository,
     council: ReviewCouncil,
     reviews: ReviewRepository,
+    reviser: RevisionAgent,
+    revert_drop: float = 0.25,
 ) -> list[Stage]:
-    revision = RevisionStage()
+    revision = RevisionStage(reviser, versions, reviews, ledger)
     council_check = CouncilCheck(council, reviews, ledger, journals, versions)
     return [
         IntakeStage(versions),
@@ -61,7 +64,7 @@ def build_stages(
         HumanisationStage(),
         FormattingStage(agent, versions, ledger),
         FinalValidationStage(versions, journals, compiler, validator, similarity, ledger, council_check,
-                             revision_available=revision.implemented),
+                             revision_available=revision.implemented, revert_drop=revert_drop),
         ApprovalStage(versions, ledger),
     ]
 

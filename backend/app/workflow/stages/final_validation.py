@@ -8,8 +8,10 @@ result yet is run now and recorded. Then:
     fails, revision rounds left    → back to revision (bounded loop)
     fails, no rounds left          → HITL-6: accept with the open issues, or stop
 
-Until the Revision Agent exists (Phase 5) a revision round cannot change
-anything, so a failure escalates straight away.
+Accept/revert rule: when the run revised the paper and the council scores
+the candidate clearly lower than the paper before the revision (or the paper
+passed the review before the revision and fails it now), the user is asked whether to keep the revised text or undo the revision (it then goes
+back through formatting from the text before the revision).
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ from app.workflow.stages.review import CouncilCheck
 from app.workflow.state import STOP, WorkflowState, approved_overrides, options_of
 
 KEY = "final.escalate"
-ACCEPT, STOP_OPTION = "accept", "stop"
+ACCEPT, STOP_OPTION, REVERT = "accept", "stop", "revert"
 _LABEL = {LedgerStatus.PASSED: "passed", LedgerStatus.FAILED: "failed", LedgerStatus.SKIPPED: "not run"}
 
 
@@ -56,6 +58,7 @@ class FinalValidationStage(Stage):
         ledger: ValidationLedger,
         council: CouncilCheck,
         revision_available: bool,
+        revert_drop: float = 0.25,
     ) -> None:
         self._versions = versions
         self._journals = journals
@@ -65,9 +68,18 @@ class FinalValidationStage(Stage):
         self._ledger = ledger
         self._council = council
         self._revision_available = revision_available
+        self._revert_drop = revert_drop
 
     async def run(self, state: WorkflowState, answers: DecisionAnswers, ctx: StageContext) -> StageOutcome:
         if answers:
+            if answers.get(KEY) == REVERT:
+                revision = dict(state.get("revision") or {})
+                back = revision.get("origin_version_id")
+                revision.update(version_id=None, reverted=True)
+                return StageOutcome(summary="You undid the revision — formatting the text from before it again.",
+                                    goto="formatting", update={
+                                        "current_version_id": back, "revision": revision,
+                                        "revision_rounds": options_of(state).max_revision_rounds})
             if answers.get(KEY) == ACCEPT:
                 return StageOutcome(summary="You accepted the open issues — on to final approval.",
                                     update={"accepted_with_issues": True})
@@ -86,11 +98,18 @@ class FinalValidationStage(Stage):
         overview = ", ".join(f"{name} {_LABEL[r.status]}" for name, r in families.items())
         verdict = {"version_id": version.id, "passed": passed,
                    "families": {name: {"status": r.status.value, "summary": r.summary} for name, r in families.items()}}
+        drop = self._score_drop(state, review)
+        if drop is not None:
+            return self._ask_keep_or_revert(version, overview, verdict, passed, drop, families)
         if passed:
             return StageOutcome(summary=f"V{version.number}: {overview}.", update={"final_check": verdict})
 
         rounds, max_rounds = state.get("revision_rounds", 0), options_of(state).max_revision_rounds
-        if self._revision_available and rounds < max_rounds:
+        # another revision round only helps with content findings, and only if the last round changed the text
+        content_failed = any(families[f.value].status == LedgerStatus.FAILED
+                             for f in (CheckFamily.REVIEW, CheckFamily.SIMILARITY))
+        last_round_changed = bool((state.get("revision") or {}).get("applied"))
+        if self._revision_available and content_failed and last_round_changed and rounds < max_rounds:
             return StageOutcome(summary=f"V{version.number}: {overview} — revision round {rounds + 1} of {max_rounds}.",
                                 goto="revision", update={"final_check": verdict, "revision_rounds": rounds + 1})
         issues = "; ".join(f"{name}: {r.summary}" for name, r in families.items() if r.status == LedgerStatus.FAILED)
@@ -104,6 +123,42 @@ class FinalValidationStage(Stage):
                                     description="Edit in the chat or the LaTeX editor, then run the workflow again.")],
             allow_skip=False, autopilot=False,
         )], summary=f"V{version.number}: {overview}.", update={"final_check": verdict})
+
+    def _score_drop(self, state: WorkflowState, review: ValidationResult) -> Optional[tuple[float, float]]:
+        """(score before the revision, score now) when this run's revision made the council's verdict worse:
+        the score fell clearly, or a paper that passed the review before the revision fails it now."""
+        revision = state.get("revision") or {}
+        if not revision.get("revised") or revision.get("reverted"):
+            return None
+        baseline = state.get("review") or {}
+        before, now = baseline.get("overall"), (review.details or {}).get("overall")
+        if before is None or now is None:
+            return None
+        newly_failing = bool(baseline.get("passed")) and review.status == LedgerStatus.FAILED and now < before
+        if now > before - self._revert_drop and not newly_failing:
+            return None
+        return float(before), float(now)
+
+    def _ask_keep_or_revert(self, version: DocumentVersion, overview: str, verdict: dict, passed: bool,
+                            drop: tuple[float, float], families: dict[str, ValidationResult]) -> StageOutcome:
+        before, now = drop
+        keep = (DecisionOption(id=ACCEPT, label="Keep the revised text",
+                               description="Go on to final approval with the revised version.") if passed else
+                DecisionOption(id=ACCEPT, label="Keep it and accept the issues",
+                               description="Go on to final approval; the issues stay recorded."))
+        options = [keep, DecisionOption(id=REVERT, label="Undo the revision",
+                                        description="Go back to the text before the revision (it is formatted again).")]
+        if not passed:
+            options.append(DecisionOption(id=STOP_OPTION, label="Stop and fix them myself",
+                                          description="Edit in the chat or the LaTeX editor, then run the workflow again."))
+        issues = "; ".join(f"{name}: {r.summary}" for name, r in families.items() if r.status == LedgerStatus.FAILED)
+        return StageOutcome.ask([DecisionRequest(
+            key=KEY, stage=self.name, kind="choice",
+            prompt=(f"The council scores the revised V{version.number} {now:.1f}/5 — lower than {before:.1f} before "
+                    "the revision. Keep the revised text or undo the revision?"),
+            reason=issues, options=options, allow_skip=False, autopilot=False,
+        )], summary=f"V{version.number}: {overview} — the revision lowered the council score.",
+            update={"final_check": verdict})
 
     async def _validate(self, version: DocumentVersion, state: WorkflowState, ctx: StageContext) -> ValidationResult:
         """Formatting checks for a version that has none recorded (compile its LaTeX and validate it)."""

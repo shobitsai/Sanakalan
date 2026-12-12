@@ -239,8 +239,8 @@ async def test_flagged_passages_are_never_decided_by_autopilot(make_workspace):
 
     await _decide(ws, session.id, {"finding:f1": "cite"})
     run = await ws.workflow.latest(session.id)
-    assert "kept for it" in run.stage("revision").summary
-    # the formatted version is re-checked (still flagged) → no revision agent yet → escalate
+    assert run.stage("revision").summary.startswith("Not run")  # no revision model in these tests
+    # the formatted version is re-checked (still flagged) → the revision changed nothing → escalate
     assert await _pending_keys(ws, session.id) == ["final.escalate"]
     await _decide(ws, session.id, {"final.escalate": "accept"})
     assert await _pending_keys(ws, session.id) == ["approval.final"]

@@ -33,6 +33,7 @@ from app.services.workspace import Workspace
 from app.similarity import SimilarityEngine
 from app.similarity.factory import build_similarity_engine
 from app.review.factory import build_review_council
+from app.revision.factory import build_revision_agent
 from app.storage.base import BaseArtifactStorage
 from app.storage.factory import build_storage
 from app.validation import FormattingValidator
@@ -93,6 +94,8 @@ class Container:
                                                     settings.requirements.parse_max_chunks),
                 requirements_settings=settings.requirements,
                 council=build_review_council(settings),
+                reviser=build_revision_agent(settings),
+                revert_drop=settings.revision.revert_drop,
                 max_sessions_listed=settings.workspace.max_sessions_listed,
                 default_session_title=settings.workspace.default_session_title,
             )

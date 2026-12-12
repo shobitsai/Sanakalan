@@ -1,8 +1,18 @@
 """
 final_validation.py — [8] Every check family on the exact candidate version
 ==============================================================================
-Results are looked up in the ledger for THIS version only; a family with no
-result yet is run now and recorded. Then:
+Each family's result for THIS version is looked up in the ledger; one that is
+missing is produced now — re-using earlier work only where impact analysis
+(app/workflow/impact.py) proves the change could not affect it:
+
+    formatting   checked on the exact version (it judges the compiled LaTeX)
+    similarity   the parts whose wording changed since the last checked
+                 version are re-checked; findings in unchanged text that the
+                 author did not keep stay open; no wording change → carried
+    review       reused only when the words and content rules are identical
+                 (layout-only changes); any edit gets a fresh council review
+
+A pass is never carried over a change that could affect it. Then:
 
     all pass                       → approval
     fails, revision rounds left    → back to revision (bounded loop)
@@ -19,6 +29,7 @@ from __future__ import annotations
 from typing import Optional
 
 from app.db.models import DocumentVersion
+from app.documents import Manuscript
 from app.decisions import DecisionAnswers, DecisionOption, DecisionRequest
 from app.formatting import LatexCompiler
 from app.journals import JournalCatalog
@@ -33,8 +44,9 @@ from app.validation import (
     latest_result,
 )
 from app.versions import TEX, VersionStore
+from app.workflow.impact import impact
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
-from app.workflow.stages.baseline import similarity_result
+from app.workflow.stages.baseline import RETAIN, similarity_result
 from app.workflow.stages.formatting import formatting_result
 from app.workflow.stages.review import CouncilCheck
 from app.workflow.state import STOP, WorkflowState, approved_overrides, options_of
@@ -46,7 +58,7 @@ _LABEL = {LedgerStatus.PASSED: "passed", LedgerStatus.FAILED: "failed", LedgerSt
 
 class FinalValidationStage(Stage):
     name, title = "final_validation", "Final validation"
-    implemented, phase = False, 7  # formatting + similarity + council today; impact analysis in Phase 7
+    implemented, phase = True, 7
 
     def __init__(
         self,
@@ -95,9 +107,10 @@ class FinalValidationStage(Stage):
         review = latest_result(results, CheckFamily.REVIEW) or (await self._council.run(version, state, ctx)).result
         families = {r.check_family.value: r for r in (formatting, similarity, review)}
         passed = all(r.status != LedgerStatus.FAILED for r in families.values())
-        overview = ", ".join(f"{name} {_LABEL[r.status]}" for name, r in families.items())
+        overview = ", ".join(f"{name} {_LABEL[r.status]}{_how(r)}" for name, r in families.items())
         verdict = {"version_id": version.id, "passed": passed,
-                   "families": {name: {"status": r.status.value, "summary": r.summary} for name, r in families.items()}}
+                   "families": {name: {"status": r.status.value, "summary": r.summary, "how": _how(r).strip(" ()")}
+                                for name, r in families.items()}}
         drop = self._score_drop(state, review)
         if drop is not None:
             return self._ask_keep_or_revert(version, overview, verdict, passed, drop, families)
@@ -176,7 +189,86 @@ class FinalValidationStage(Stage):
         return await self._ledger.add_result(formatting_result(ctx.session_id, version.id, report, None))
 
     async def _similarity_check(self, version: DocumentVersion, state: WorkflowState, ctx: StageContext) -> ValidationResult:
-        """Re-check only the parts that changed since the run's starting version."""
-        changed: Optional[list[str]] = version.changed_sections or None
-        report = await self._similarity.check(await self._versions.read_manuscript(version), version.id, changed)
-        return await self._ledger.add_result(similarity_result(ctx.session_id, version.id, report))
+        """Plagiarism on the candidate: only the parts whose wording changed since the last version that was
+        actually checked are sent to the engine; open findings in unchanged text carry over."""
+        manuscript = await self._versions.read_manuscript(version)
+        earlier = await self._last_checked(version, CheckFamily.SIMILARITY)
+        if earlier is None or earlier[1].status == LedgerStatus.SKIPPED or (
+                earlier[1].status == LedgerStatus.FAILED and "flagged" not in earlier[1].details):
+            report = await self._similarity.check(manuscript, version.id)  # nothing reliable to build on
+            return await self._ledger.add_result(similarity_result(ctx.session_id, version.id, report))
+
+        checked_version, checked = earlier
+        change = impact(await self._versions.read_manuscript(checked_version), manuscript,
+                        same_template=_same_template(checked_version, version))
+        decisions = state.get("finding_decisions") or {}
+        text = _plain(_full_text(manuscript))
+        still_open = [f for f in checked.details.get("flagged", [])
+                      if decisions.get(f["id"]) != RETAIN and _plain(f["text"]) in text]
+        base = {"reused_from": checked_version.id, "reused_from_number": checked_version.number,
+                "impact": change.describe()}
+        if not change.wording:
+            status = LedgerStatus.FAILED if still_open else LedgerStatus.PASSED
+            summary = (f"No wording changed since V{checked_version.number}'s check — "
+                       + (f"{len(still_open)} earlier passage(s) still need a decision." if still_open
+                          else "nothing is open."))
+            return await self._ledger.add_result(ValidationResult(
+                session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.SIMILARITY,
+                status=status, summary=summary, details={**checked.details, **base, "flagged": still_open}))
+
+        ctx.status(f"Plagiarism: re-checking only what changed since V{checked_version.number} "
+                   f"({change.describe()})...")
+        report = await self._similarity.check(manuscript, version.id, list(change.wording))
+        partial = similarity_result(ctx.session_id, version.id, report)
+        if not report.available:
+            return await self._ledger.add_result(partial.model_copy(update={"details": {**partial.details, **base}}))
+        flagged = partial.details["flagged"] + still_open
+        status = LedgerStatus.FAILED if flagged else LedgerStatus.PASSED
+        summary = (f"Re-checked the changed parts ({len(change.wording)}) since V{checked_version.number}: "
+                   f"{len(report.flagged)} new passage(s) flagged"
+                   + (f", {len(still_open)} earlier one(s) still open." if still_open else "."))
+        return await self._ledger.add_result(partial.model_copy(update={
+            "status": status, "summary": summary,
+            "details": {**partial.details, **base, "checked_parts": list(change.wording), "flagged": flagged}}))
+
+    async def _last_checked(
+        self, version: DocumentVersion, family: CheckFamily
+    ) -> Optional[tuple[DocumentVersion, ValidationResult]]:
+        """The nearest earlier version (following parents) with a result of `family`, and that result."""
+        seen: set[str] = set()
+        parent_id = version.parent_id
+        while parent_id and parent_id not in seen:
+            seen.add(parent_id)
+            parent = await self._versions.get(parent_id)
+            if parent is None:
+                return None
+            found = latest_result(await self._ledger.list_results(parent.id), family)
+            if found is not None:
+                return parent, found
+            parent_id = parent.parent_id
+        return None
+
+
+def _how(result: ValidationResult) -> str:
+    """' (reused from V3)' / ' (re-checked 2 changed parts)' — how a result was reached, for summaries."""
+    details = result.details or {}
+    if details.get("checked_parts"):
+        return f" (re-checked {len(details['checked_parts'])} changed part(s))"
+    if details.get("reused_from_number"):
+        return f" (carried from V{details['reused_from_number']} — no wording changed)"
+    if details.get("reused"):
+        return " (reused — only the layout changed)"
+    return ""
+
+
+def _same_template(a: DocumentVersion, b: DocumentVersion) -> bool:
+    return (a.journal_id, a.article_type) == (b.journal_id, b.article_type)
+
+
+def _full_text(m: Manuscript) -> str:
+    return "\n".join([m.title, m.abstract, " ".join(m.keywords), *(s.content for s in m.sections), *m.references])
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split()).casefold()
+

@@ -223,7 +223,7 @@ class FlaggingEngine(SimilarityEngine):
 
     async def check(self, manuscript, version_id, only_parts=None):
         return SimilarityReport(engine=self.name, available=True, similarity_index=0.3, findings=[
-            SimilarityFinding(id="f1", part="section:Introduction", text="Edge caching reduces latency.",
+            SimilarityFinding(id="f1", part="section:Introduction", text="Video is big [1].",
                               source_title="A Survey", score=0.91, method="lexical", label="uncited"),
         ])
 
@@ -240,7 +240,7 @@ async def test_flagged_passages_are_never_decided_by_autopilot(make_workspace):
     await _decide(ws, session.id, {"finding:f1": "cite"})
     run = await ws.workflow.latest(session.id)
     assert run.stage("revision").summary.startswith("Not run")  # no revision model in these tests
-    # the formatted version is re-checked (still flagged) → the revision changed nothing → escalate
+    # the flagged passage is unchanged and was not kept as is → still open → the revision changed nothing → escalate
     assert await _pending_keys(ws, session.id) == ["final.escalate"]
     await _decide(ws, session.id, {"final.escalate": "accept"})
     assert await _pending_keys(ws, session.id) == ["approval.final"]

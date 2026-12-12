@@ -97,10 +97,17 @@ def paper_text(manuscript: Manuscript, max_chars: int) -> tuple[str, bool]:
     return build(bodies, refs), True
 
 
-def requirements_text(requirements: JournalRequirements) -> str:
+# presentation-only settings: they change how the paper looks, not what the council judges
+_PRESENTATION = frozenset({"columns", "font_size_pt", "line_spacing", "paper", "line_numbers"})
+
+
+def requirements_text(requirements: JournalRequirements, presentation: bool = True) -> str:
+    """The requirements as the council reads them (`presentation` False: without layout-only settings)."""
     lines = [f"Journal: {requirements.name} ({requirements.publisher})",
              f"Article type: {requirements.article_type_label}"]
-    for setting in SETTINGS.values():
+    for key, setting in SETTINGS.items():
+        if not presentation and key in _PRESENTATION:
+            continue
         value = setting.current(requirements)
         if value is not None and not (isinstance(value, bool) and value is False):
             lines.append(f"- {setting.label}: {setting.describe(value)}")
@@ -114,9 +121,10 @@ def requirements_text(requirements: JournalRequirements) -> str:
 
 
 def content_hash(manuscript: Manuscript, requirements: JournalRequirements) -> str:
-    """Identifies what a review depends on: the paper's words and what it is judged against."""
+    """Identifies what a review depends on: the paper's words and the content rules it is judged against
+    (not layout-only settings — two columns instead of one does not change the council's verdict)."""
     paper = manuscript.model_dump(include={"title", "authors", "abstract", "keywords", "sections", "references"})
-    payload = json.dumps({"paper": paper, "requirements": requirements_text(requirements)},
+    payload = json.dumps({"paper": paper, "requirements": requirements_text(requirements, presentation=False)},
                          sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 

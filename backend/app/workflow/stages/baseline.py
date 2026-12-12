@@ -39,7 +39,9 @@ def similarity_result(session_id: str, version_id: str, report: SimilarityReport
     index = report.similarity_index
     return ValidationResult(
         session_id=session_id, version_id=version_id, check_family=CheckFamily.SIMILARITY, status=status,
-        summary=summary, details={"engine": report.engine, "similarity_index": index, "findings": len(report.findings)},
+        summary=summary, details={"engine": report.engine, "similarity_index": index, "findings": len(report.findings),
+                                  # what final validation needs to know which findings are still open later
+                                  "flagged": [{"id": f.id, "part": f.part, "text": f.text} for f in report.flagged]},
     )
 
 

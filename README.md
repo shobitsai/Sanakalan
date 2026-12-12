@@ -64,7 +64,9 @@ sankalan/
 │   │   ├── db/                        ✅ repository port + memory impl; sql/ = SQLAlchemy tables, repository,
 │   │   │                                 schema-version check; migrate.py = `python -m app.db.migrate`
 │   │   ├── auth/                      🚧 Phase 0 — users, tokens, owner checks
-│   │   ├── workflow/                  ✅ Phase 2 — graph.py, state.py, stages/ (registry in factory.py), impact.py
+│   │   ├── workflow/                  ✅ Phase 2 — graph.py, state.py, stages/ (registry in factory.py)
+│   │   │                              ✅ Phase 7 — impact.py (what changed → which checks re-run) +
+│   │   │                                 final validation that never carries a pass over an edit
 │   │   ├── messaging/                 🚧 Phase 2 — MessageBus port + in-process adapter (RabbitMQ adapter later)
 │   │   ├── decisions/                 ✅ Phase 2 — generic human-in-the-loop decisions + audit trail
 │   │   ├── context/  knowledge/       🚧 Phase 2 — context builder, chunking + pgvector retrieval

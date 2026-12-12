@@ -44,7 +44,7 @@ async def test_the_baseline_is_reviewed_and_an_unchanged_text_is_not_reviewed_ag
     # formatting changed only the layout: final validation reuses the review instead of asking the models again
     candidate = run.stage("formatting").version_id
     [final] = [r for r in await ws.workflow.ledger(session.id, candidate) if r.check_family == CheckFamily.REVIEW]
-    assert final.status == LedgerStatus.PASSED and final.summary.startswith("Same text as the version reviewed before")
+    assert final.status == LedgerStatus.PASSED and final.summary.startswith(f"Reused the review of V{original.number}")
     assert final.details["reviewed_version_id"] == original.id
     assert [len(r.asked("IndependentReview")) for r in reviewers] == [1, 1]
     assert await ws.reviews.review(session.id, report.id) == report
@@ -59,6 +59,6 @@ async def test_failing_criteria_stop_the_run_at_final_validation(make_workspace)
     run = await _run_to_the_end(ws, session.id)
     [escalation] = await ws.workflow.decisions(session.id, pending_only=True)
     assert escalation.key == "final.escalate"  # no Revision Agent yet (Phase 5): the user decides
-    assert "review: Same text as the version reviewed before — Council score 3.5/5" in escalation.reason
+    assert "review: Reused the review of V1" in escalation.reason and "Council score 3.5/5" in escalation.reason
     assert "literature and citations (2.0)" in escalation.reason and "reproducibility (1.0)" in escalation.reason
     assert "review failed" in run.stage("final_validation").summary

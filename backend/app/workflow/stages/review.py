@@ -5,9 +5,11 @@ Reviews one version and records the result in the validation ledger (family
 `review`): passed when every council criterion reaches the pass score,
 failed otherwise, skipped when the council could not run.
 
-A version whose text, journal and requirements are identical to a version
-the council already reviewed (same content hash, same rubric) reuses that
-report: formatting changes only the layout, so the review still applies.
+A version whose words and content rules are identical to a version the
+council already reviewed (same content hash, same rubric) reuses that
+report: formatting and layout-only settings (columns, font size, spacing)
+do not change the verdict. Any change to the words, references or authors
+gets a fresh review — a pass is never carried over an edit.
 """
 
 from __future__ import annotations
@@ -89,7 +91,10 @@ class CouncilCheck:
             status = LedgerStatus.PASSED if report.passed else LedgerStatus.FAILED
         summary = report.headline()
         if reused:
-            summary = f"Same text as the version reviewed before — {summary}"
+            reviewed = await self._versions.get(report.version_id)
+            where = f"V{reviewed.number}" if reviewed else "the version reviewed before"
+            summary = (f"Reused the review of {where} — the words and content rules are unchanged "
+                       f"(only the layout differs) — {summary}")
         return await self._ledger.add_result(ValidationResult(
             session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.REVIEW, status=status,
             summary=summary, evidence_ref=report.id,

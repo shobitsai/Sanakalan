@@ -1,8 +1,8 @@
 """
 repository.py — Every repository port on PostgreSQL via SQLAlchemy
 =====================================================================
-Workspace (sessions, chat, versions), workflow runs, decisions and the
-validation ledger. Metadata only — document files live in object storage (MinIO/local).
+Workspace (sessions, chat, versions), workflow runs, decisions, the
+validation ledger, guidelines and requirement sets. Metadata only — document files live in object storage (MinIO/local).
 The schema is owned by Alembic migrations: `initialize()` connects and
 checks the database is at the expected revision, it never creates tables.
 
@@ -25,11 +25,14 @@ from app.db.sql.tables import (
     ChatMessageRow,
     DecisionRow,
     DocumentVersionRow,
+    GuidelineRow,
+    RequirementSetRow,
     SessionRow,
     ValidationResultRow,
     WorkflowRunRow,
 )
 from app.decisions.models import Decision, DecisionStatus
+from app.requirements.models import GuidelineDocument, RequirementSet
 from app.validation.ledger import ValidationResult
 from app.workflow.models import WorkflowRun, WorkflowStatus
 
@@ -260,6 +263,43 @@ class SqlRepository(AppRepository):
                 for r in rows
             ]
 
+
+    # ── requirements ──────────────────────────────────────────
+
+    async def add_guideline(self, guideline: GuidelineDocument) -> GuidelineDocument:
+        data = guideline.model_dump(mode="json")
+        async with self._sessions.begin() as db:
+            db.add(GuidelineRow(**{**data, "created_at": guideline.created_at}))
+        return guideline
+
+    async def list_guidelines(self, session_id: str) -> list[GuidelineDocument]:
+        async with self._sessions() as db:
+            rows = await db.scalars(select(GuidelineRow).where(GuidelineRow.session_id == session_id)
+                                    .order_by(GuidelineRow.created_at))
+            return [GuidelineDocument(id=r.id, session_id=r.session_id, kind=r.kind, label=r.label, text=r.text,
+                                      rules=r.rules, notes=r.notes, created_at=r.created_at) for r in rows]
+
+    async def delete_guideline(self, session_id: str, guideline_id: str) -> bool:
+        async with self._sessions.begin() as db:
+            result = await db.execute(delete(GuidelineRow).where(
+                GuidelineRow.id == guideline_id, GuidelineRow.session_id == session_id))
+            return result.rowcount > 0
+
+    async def add_requirement_set(self, requirement_set: RequirementSet) -> RequirementSet:
+        data = requirement_set.model_dump(mode="json")
+        async with self._sessions.begin() as db:
+            db.add(RequirementSetRow(**{**data, "created_at": requirement_set.created_at}))
+        return requirement_set
+
+    async def list_requirement_sets(self, session_id: str) -> list[RequirementSet]:
+        async with self._sessions() as db:
+            rows = await db.scalars(select(RequirementSetRow).where(RequirementSetRow.session_id == session_id)
+                                    .order_by(RequirementSetRow.number))
+            return [RequirementSet(
+                id=r.id, session_id=r.session_id, run_id=r.run_id, number=r.number, journal_id=r.journal_id,
+                article_type=r.article_type, overrides=r.overrides, rules=r.rules, resolutions=r.resolutions,
+                sources=r.sources, summary=r.summary, created_at=r.created_at,
+            ) for r in rows]
 
 # ── row ⇄ model mapping ───────────────────────────────────────
 

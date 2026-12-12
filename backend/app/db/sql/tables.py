@@ -2,7 +2,7 @@
 tables.py — SQLAlchemy table models (PostgreSQL)
 ===================================================
 The database shape of sessions, chat messages, document versions, workflow
-runs, decisions and the validation ledger.
+runs, decisions, the validation ledger, guidelines and requirement sets.
 Application code never sees these classes: the repository converts them
 to and from the Pydantic models in `app.db.models`.
 
@@ -135,4 +135,36 @@ class ValidationResultRow(Base):
     summary: Mapped[str] = mapped_column(Text, server_default=text("''"))
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=EMPTY_JSON)
     evidence_ref: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GuidelineRow(Base):
+    __tablename__ = "guidelines"
+    __table_args__ = (Index("guidelines_session_idx", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    notes: Mapped[list[str]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RequirementSetRow(Base):
+    __tablename__ = "requirement_sets"
+    __table_args__ = (UniqueConstraint("session_id", "number"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    run_id: Mapped[Optional[str]] = mapped_column(Text)
+    number: Mapped[int] = mapped_column(Integer)
+    journal_id: Mapped[str] = mapped_column(Text)
+    article_type: Mapped[str] = mapped_column(Text)
+    overrides: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=EMPTY_JSON)
+    rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    resolutions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    sources: Mapped[list[str]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
+    summary: Mapped[str] = mapped_column(Text, server_default=text("''"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -8,17 +8,18 @@ from app.db.sql.schema import BASELINE_REVISION, BASELINE_TABLES, MANAGED_TABLES
 
 APP_TABLES = {"workspace_sessions", "chat_messages", "document_versions"}  # the raw-SQL schema
 WORKFLOW_TABLES = {"workflow_runs", "decisions", "validation_results"}  # added by 0002
+REQUIREMENTS_TABLES = {"guidelines", "requirement_sets"}  # added by 0003
 OTHER_TABLES = {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations", "sessions"}
 
 
 def test_managed_tables_are_exactly_the_app_tables():
     assert BASELINE_TABLES == APP_TABLES
-    assert MANAGED_TABLES == APP_TABLES | WORKFLOW_TABLES
+    assert MANAGED_TABLES == APP_TABLES | WORKFLOW_TABLES | REQUIREMENTS_TABLES
 
 
 def test_migrations_build_on_the_baseline():
     assert BASELINE_REVISION == "0001"
-    assert expected_revision() == "0002"
+    assert expected_revision() == "0003"
 
 
 @pytest.mark.parametrize("tables, plan", [

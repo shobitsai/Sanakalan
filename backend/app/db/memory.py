@@ -7,6 +7,7 @@ from typing import Any, Optional
 from app.db.models import ChatMessage, DocumentVersion, Session, SessionStatus, _now
 from app.db.repositories import AppRepository
 from app.decisions.models import Decision, DecisionStatus
+from app.requirements.models import GuidelineDocument, RequirementSet
 from app.validation.ledger import ValidationResult
 from app.workflow.models import WorkflowRun, WorkflowStatus
 
@@ -19,6 +20,8 @@ class InMemoryRepository(AppRepository):
         self._runs: dict[str, WorkflowRun] = {}
         self._decisions: dict[str, Decision] = {}
         self._results: list[ValidationResult] = []
+        self._guidelines: dict[str, GuidelineDocument] = {}
+        self._requirement_sets: list[RequirementSet] = []
 
     async def initialize(self) -> None:
         pass
@@ -58,6 +61,8 @@ class InMemoryRepository(AppRepository):
         self._runs = {k: r for k, r in self._runs.items() if r.session_id != session_id}
         self._decisions = {k: d for k, d in self._decisions.items() if d.session_id != session_id}
         self._results = [r for r in self._results if r.session_id != session_id]
+        self._guidelines = {k: g for k, g in self._guidelines.items() if g.session_id != session_id}
+        self._requirement_sets = [s for s in self._requirement_sets if s.session_id != session_id]
 
     # ── chat ──────────────────────────────────────────────────
 
@@ -134,3 +139,31 @@ class InMemoryRepository(AppRepository):
 
     async def list_results(self, version_id: str) -> list[ValidationResult]:
         return [r.model_copy() for r in self._results if r.version_id == version_id]
+
+    # ── requirements ──────────────────────────────────────────
+
+    async def add_guideline(self, guideline: GuidelineDocument) -> GuidelineDocument:
+        self._guidelines[guideline.id] = guideline.model_copy(deep=True)
+        return guideline
+
+    async def list_guidelines(self, session_id: str) -> list[GuidelineDocument]:
+        found = (g for g in self._guidelines.values() if g.session_id == session_id)
+        return [g.model_copy(deep=True) for g in sorted(found, key=lambda g: g.created_at)]
+
+    async def delete_guideline(self, session_id: str, guideline_id: str) -> bool:
+        guideline = self._guidelines.get(guideline_id)
+        if guideline is None or guideline.session_id != session_id:
+            return False
+        del self._guidelines[guideline_id]
+        return True
+
+    async def add_requirement_set(self, requirement_set: RequirementSet) -> RequirementSet:
+        if any(s.session_id == requirement_set.session_id and s.number == requirement_set.number
+               for s in self._requirement_sets):
+            raise ValueError(f"Requirement set v{requirement_set.number} already exists")  # UNIQUE in SQL
+        self._requirement_sets.append(requirement_set.model_copy(deep=True))
+        return requirement_set
+
+    async def list_requirement_sets(self, session_id: str) -> list[RequirementSet]:
+        found = (s for s in self._requirement_sets if s.session_id == session_id)
+        return [s.model_copy(deep=True) for s in sorted(found, key=lambda s: s.number)]

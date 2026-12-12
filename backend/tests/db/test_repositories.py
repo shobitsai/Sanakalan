@@ -13,6 +13,7 @@ import pytest
 from app.db.memory import InMemoryRepository
 from app.db.models import ArtifactRef, ChatMessage, DocumentVersion, MessageRole, Session, SessionStatus, VersionKind
 from app.decisions import Decision, DecisionOption, DecisionStatus
+from app.requirements import GuidelineDocument, RequirementSet, Resolution, SourcedRule
 from app.validation import CheckFamily, LedgerStatus, ValidationResult
 from app.workflow.models import StageRecord, StageStatus, WorkflowOptions, WorkflowRun, WorkflowStatus
 
@@ -161,3 +162,40 @@ async def test_ledger_is_per_version_and_cascades(repo):
     await repo.delete_session(session.id)
     assert await repo.latest_run(session.id) is None
     assert await repo.list_decisions(session.id) == [] and await repo.list_results(v1.id) == []
+
+
+async def test_guidelines(repo):
+    session, other = await _session(repo), await _session(repo)
+    rule = SourcedRule(setting="max_pages", value=10, quote="Papers are limited to 10 pages.", origin="guideline",
+                       source="guide.pdf")
+    first = await repo.add_guideline(GuidelineDocument(session_id=session.id, kind="pdf", label="guide.pdf",
+                                                       text="Papers are limited to 10 pages.", rules=[rule],
+                                                       notes=["Ignored one rule."]))
+    await repo.add_guideline(GuidelineDocument(session_id=other.id, kind="text", label="x", text="y"))
+    [stored] = await repo.list_guidelines(session.id)
+    assert (stored.id, stored.kind, stored.rules, stored.notes) == (first.id, "pdf", [rule], ["Ignored one rule."])
+
+    assert not await repo.delete_guideline(other.id, first.id)  # another paper's guideline
+    assert await repo.delete_guideline(session.id, first.id)
+    assert await repo.list_guidelines(session.id) == [] and not await repo.delete_guideline(session.id, first.id)
+
+
+async def test_requirement_sets_are_numbered_per_paper_and_cascade(repo):
+    session = await _session(repo)
+    assert await repo.latest_requirement_set(session.id) is None
+    for number in (1, 2):
+        await repo.add_requirement_set(RequirementSet(
+            session_id=session.id, number=number, journal_id="ieee", article_type="journal",
+            overrides={"limits": {"max_pages": 8 + number}},
+            resolutions=[Resolution(key="rule:max_pages", choice="apply", summary="page limit", fingerprint="f")],
+        ))
+    with pytest.raises(Exception):  # the number must be the next one
+        await repo.add_requirement_set(RequirementSet(session_id=session.id, number=2, journal_id="ieee",
+                                                      article_type="journal"))
+    sets = await repo.list_requirement_sets(session.id)
+    assert [(s.number, s.overrides) for s in sets] == [(1, {"limits": {"max_pages": 9}}),
+                                                       (2, {"limits": {"max_pages": 10}})]
+    assert (await repo.latest_requirement_set(session.id)).resolutions[0].choice == "apply"
+    await repo.add_guideline(GuidelineDocument(session_id=session.id, kind="text", label="x", text="y"))
+    await repo.delete_session(session.id)
+    assert await repo.list_requirement_sets(session.id) == [] and await repo.list_guidelines(session.id) == []

@@ -8,6 +8,7 @@ from app.db.models import ChatMessage, DocumentVersion, Session, SessionStatus, 
 from app.db.repositories import AppRepository
 from app.decisions.models import Decision, DecisionStatus
 from app.requirements.models import GuidelineDocument, RequirementSet
+from app.review.models import ReviewReport
 from app.validation.ledger import ValidationResult
 from app.workflow.models import WorkflowRun, WorkflowStatus
 
@@ -22,6 +23,7 @@ class InMemoryRepository(AppRepository):
         self._results: list[ValidationResult] = []
         self._guidelines: dict[str, GuidelineDocument] = {}
         self._requirement_sets: list[RequirementSet] = []
+        self._reviews: list[ReviewReport] = []
 
     async def initialize(self) -> None:
         pass
@@ -63,6 +65,7 @@ class InMemoryRepository(AppRepository):
         self._results = [r for r in self._results if r.session_id != session_id]
         self._guidelines = {k: g for k, g in self._guidelines.items() if g.session_id != session_id}
         self._requirement_sets = [s for s in self._requirement_sets if s.session_id != session_id]
+        self._reviews = [r for r in self._reviews if r.session_id != session_id]
 
     # ── chat ──────────────────────────────────────────────────
 
@@ -167,3 +170,22 @@ class InMemoryRepository(AppRepository):
     async def list_requirement_sets(self, session_id: str) -> list[RequirementSet]:
         found = (s for s in self._requirement_sets if s.session_id == session_id)
         return [s.model_copy(deep=True) for s in sorted(found, key=lambda s: s.number)]
+
+    # ── council reports ───────────────────────────────────────
+
+    async def add_review(self, report: ReviewReport) -> ReviewReport:
+        self._reviews.append(report.model_copy(deep=True))
+        return report
+
+    async def get_review(self, session_id: str, review_id: str) -> Optional[ReviewReport]:
+        return next((r.model_copy(deep=True) for r in self._reviews
+                     if r.id == review_id and r.session_id == session_id), None)
+
+    async def list_reviews(self, session_id: str) -> list[ReviewReport]:
+        found = (r for r in self._reviews if r.session_id == session_id)
+        return [r.model_copy(deep=True) for r in sorted(found, key=lambda r: r.created_at)]
+
+    async def find_review(self, session_id: str, content_hash: str, rubric_version: str) -> Optional[ReviewReport]:
+        found = [r for r in await self.list_reviews(session_id)
+                 if r.content_hash == content_hash and r.rubric_version == rubric_version and r.available]
+        return found[-1] if found else None

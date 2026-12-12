@@ -144,3 +144,73 @@ class FakeGuidelineParser:
         if self.error:
             raise self.error
         return [ExtractedRule(setting=s, value=v, quote=q) for s, v, q in self.rules if q in text]
+
+
+# ── the LLM Council ───────────────────────────────────────────
+
+class FakeReviewerModel:
+    """A council model (reviewer or synthesizer) that answers by schema name, e.g.
+    FakeReviewerModel("b", IndependentReview=council_review(...), CrossReview=RuntimeError("quota")).
+    An answer may be a value, an exception (raised) or a function of the messages."""
+
+    def __init__(self, name: str = "model", **answers) -> None:
+        self.name, self.answers = name, answers
+        self.calls: list[tuple[str, list]] = []  # (schema name, messages)
+
+    def get_chat_model(self):
+        return self
+
+    def get_provider_name(self) -> str:
+        return "Fake"
+
+    def get_model_name(self) -> str:
+        return self.name
+
+    def describe(self) -> str:
+        return f"Fake ({self.name})"
+
+    def with_structured_output(self, schema, **_kwargs):
+        return _BoundAnswer(self, schema.__name__)
+
+    def asked(self, schema_name: str) -> list[list]:
+        return [messages for name, messages in self.calls if name == schema_name]
+
+
+class _BoundAnswer:
+    def __init__(self, model: FakeReviewerModel, schema_name: str) -> None:
+        self.model, self.schema_name = model, schema_name
+
+    async def ainvoke(self, messages):
+        self.model.calls.append((self.schema_name, messages))
+        answer = self.model.answers.get(self.schema_name)
+        if answer is None:
+            raise RuntimeError(f"{self.model.name}: no {self.schema_name} answer scripted")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(messages) if callable(answer) else answer
+
+
+def council_review(scores=None, default: int = 4, issues=(), strengths=("Clear motivation",), confidence: int = 4):
+    """An IndependentReview: `scores` overrides `default` per criterion id; issues as ReviewerIssue kwargs."""
+    from app.review.models import CriterionScore, IndependentReview, ReviewerIssue
+    from app.review.rubric import CRITERIA
+
+    scores = {**{c: default for c in CRITERIA}, **(scores or {})}
+    return IndependentReview(
+        analysis="A short, readable paper.",
+        scores=[CriterionScore(criterion=c, score=s, rationale=f"{c} looks like a {s}") for c, s in scores.items()],
+        strengths=list(strengths), issues=[ReviewerIssue(**i) for i in issues], confidence=confidence,
+    )
+
+
+def council_cross(scores=None, verdicts=(), missed=()):
+    """A CrossReview: final `scores` (criterion → score; others omitted = unchanged), issue verdicts as
+    (issue id, 'confirm'/'reject') pairs, missed issues as ReviewerIssue kwargs."""
+    from app.review.models import CrossReview, IssueVerdict, ReviewerIssue, ScoreRevision
+
+    return CrossReview(
+        scores=[ScoreRevision(criterion=c, score=s, stance="partly", comment="convinced by the others")
+                for c, s in (scores or {}).items()],
+        issue_verdicts=[IssueVerdict(issue_id=i, verdict=v, reason="checked") for i, v in verdicts],
+        missed_issues=[ReviewerIssue(**i) for i in missed],
+    )

@@ -27,12 +27,14 @@ from app.db.sql.tables import (
     DocumentVersionRow,
     GuidelineRow,
     RequirementSetRow,
+    ReviewReportRow,
     SessionRow,
     ValidationResultRow,
     WorkflowRunRow,
 )
 from app.decisions.models import Decision, DecisionStatus
 from app.requirements.models import GuidelineDocument, RequirementSet
+from app.review.models import ReviewReport
 from app.validation.ledger import ValidationResult
 from app.workflow.models import WorkflowRun, WorkflowStatus
 
@@ -300,6 +302,37 @@ class SqlRepository(AppRepository):
                 article_type=r.article_type, overrides=r.overrides, rules=r.rules, resolutions=r.resolutions,
                 sources=r.sources, summary=r.summary, created_at=r.created_at,
             ) for r in rows]
+
+    # ── council reports ───────────────────────────────────────
+
+    async def add_review(self, report: ReviewReport) -> ReviewReport:
+        async with self._sessions.begin() as db:
+            db.add(ReviewReportRow(
+                id=report.id, session_id=report.session_id, version_id=report.version_id, run_id=report.run_id,
+                rubric_version=report.rubric_version, content_hash=report.content_hash, available=report.available,
+                overall=report.overall, passed=report.passed, report=report.model_dump(mode="json"),
+                created_at=report.created_at,
+            ))
+        return report
+
+    async def get_review(self, session_id: str, review_id: str) -> Optional[ReviewReport]:
+        async with self._sessions() as db:
+            row = await db.get(ReviewReportRow, review_id)
+            return ReviewReport.model_validate(row.report) if row and row.session_id == session_id else None
+
+    async def list_reviews(self, session_id: str) -> list[ReviewReport]:
+        async with self._sessions() as db:
+            rows = await db.scalars(select(ReviewReportRow).where(ReviewReportRow.session_id == session_id)
+                                    .order_by(ReviewReportRow.created_at))
+            return [ReviewReport.model_validate(r.report) for r in rows]
+
+    async def find_review(self, session_id: str, content_hash: str, rubric_version: str) -> Optional[ReviewReport]:
+        async with self._sessions() as db:
+            row = await db.scalar(select(ReviewReportRow).where(
+                ReviewReportRow.session_id == session_id, ReviewReportRow.content_hash == content_hash,
+                ReviewReportRow.rubric_version == rubric_version, ReviewReportRow.available.is_(True),
+            ).order_by(ReviewReportRow.created_at.desc()).limit(1))
+            return ReviewReport.model_validate(row.report) if row else None
 
 # ── row ⇄ model mapping ───────────────────────────────────────
 

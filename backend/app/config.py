@@ -74,7 +74,7 @@ class ProviderModels(BaseModel):
     groq: str = "openai/gpt-oss-120b"
     openai: str = "gpt-4o-mini"
     anthropic: str = "claude-sonnet-5-5"
-    gemini: str = "gemini-2.5-flash"
+    gemini: str = "gemini-3.5-flash"  # 2.5 is no longer offered to new keys
 
 
 class LLMSettings(BaseModel):
@@ -188,6 +188,42 @@ class RequirementsSettings(BaseModel):
     fetch_max_bytes: int = 10_000_000
 
 
+class ReviewerModel(BaseModel):
+    provider: LLMProviderName
+    model: str
+    # shorter paper text for this reviewer (e.g. Groq's free tier allows 8,000 tokens per minute)
+    max_paper_chars: Optional[int] = None
+
+
+class ReviewSettings(BaseModel):
+    """The LLM Council: reviews the paper at the baseline and the final candidate.
+
+    Reviewers whose provider has no API key are left out (logged). Override the list
+    with REVIEW__REVIEWERS='[{"provider": "openai", "model": "gpt-4o-mini"}, ...]'.
+    """
+
+    enabled: bool = True
+    reviewers: list[ReviewerModel] = Field(default_factory=lambda: [
+        ReviewerModel(provider="gemini", model="gemini-3.5-flash"),
+        ReviewerModel(provider="groq", model="openai/gpt-oss-120b", max_paper_chars=12_000),
+        # (qwen/qwen3.8-27b on Groq's free tier allows only 1,000 output tokens a minute — too few for a review)
+        ReviewerModel(provider="groq", model="openai/gpt-oss-20b", max_paper_chars=12_000),
+    ])
+    # merges the reviews into one report (None: the first reviewer that has a key)
+    synthesizer: Optional[ReviewerModel] = Field(
+        default_factory=lambda: ReviewerModel(provider="gemini", model="gemini-3.5-flash-lite"))
+    min_reviewers: int = 2  # fewer answers → the review is recorded as not run
+    cross_review: bool = True
+    pass_score: float = 3.0  # a criterion passes at this mean score (1-5) or above
+    disagreement_spread: int = 2  # reviewers' scores this far apart = a disagreement
+    max_paper_chars: int = 60_000  # longer papers are shortened (per section) for the reviewers
+    token_budget: int = 400_000  # per council run; cross-review / synthesis are skipped once spent
+    temperature: float = 0.2
+    max_tokens: int = 8192
+    timeout_seconds: int = 240
+    max_retries: int = 3  # rate limits (429) are retried after the provider's wait
+
+
 class SimilaritySettings(BaseModel):
     """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
 
@@ -272,6 +308,7 @@ class Settings(BaseSettings):
     workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
     similarity: SimilaritySettings = Field(default_factory=SimilaritySettings)
     requirements: RequirementsSettings = Field(default_factory=RequirementsSettings)
+    review: ReviewSettings = Field(default_factory=ReviewSettings)
 
     # ── Convenience accessors ─────────────────────────────────
 

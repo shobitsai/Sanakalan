@@ -199,3 +199,31 @@ async def test_requirement_sets_are_numbered_per_paper_and_cascade(repo):
     await repo.add_guideline(GuidelineDocument(session_id=session.id, kind="text", label="x", text="y"))
     await repo.delete_session(session.id)
     assert await repo.list_requirement_sets(session.id) == [] and await repo.list_guidelines(session.id) == []
+
+
+async def test_review_reports_are_found_by_content_and_cascade(repo):
+    from app.review.models import CouncilIssue, CriterionResult, ReviewReport
+
+    session = await _session(repo)
+    v1, v2 = await _version(repo, session), await _version(repo, session, number=2)
+
+    def report(version, content="h1", available=True, rubric="r1"):
+        return ReviewReport(
+            session_id=session.id, version_id=version.id, rubric_version=rubric, content_hash=content,
+            available=available, overall=3.4 if available else None, passed=False if available else None,
+            pass_score=3.0, criteria=[CriterionResult(id="novelty", name="Novelty", score=2.5, scores={"A": 2, "B": 3})],
+            issues=[CouncilIssue(id="I1", severity="major", criterion="novelty", section="Introduction",
+                                 problem="p", suggestion="s", raised_by=["A"])],
+        )
+
+    first = await repo.add_review(report(v1))
+    await repo.add_review(report(v2, available=False))  # not run: never reused
+    await repo.add_review(report(v2, content="h2"))
+    assert [r.version_id for r in await repo.list_reviews(session.id)] == [v1.id, v2.id, v2.id]
+    assert await repo.get_review(session.id, first.id) == first
+    assert await repo.get_review("other", first.id) is None
+    assert (await repo.find_review(session.id, "h1", "r1")).id == first.id
+    assert await repo.find_review(session.id, "h1", "r2") is None  # another rubric
+    assert await repo.find_review(session.id, "h3", "r1") is None
+    await repo.delete_session(session.id)
+    assert await repo.list_reviews(session.id) == []

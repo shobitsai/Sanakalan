@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, MetaData, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, MetaData, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -167,4 +167,22 @@ class RequirementSetRow(Base):
     resolutions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
     sources: Mapped[list[str]] = mapped_column(JSONB, server_default=EMPTY_JSON_LIST)
     summary: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewReportRow(Base):
+    __tablename__ = "review_reports"
+    __table_args__ = (Index("review_reports_session_idx", "session_id", "created_at"),
+                      Index("review_reports_content_idx", "session_id", "content_hash"))
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    session_id: Mapped[str] = mapped_column(Text, ForeignKey("workspace_sessions.id", ondelete="CASCADE"))
+    version_id: Mapped[str] = mapped_column(Text, ForeignKey("document_versions.id", ondelete="CASCADE"))
+    run_id: Mapped[Optional[str]] = mapped_column(Text)
+    rubric_version: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(Text)
+    available: Mapped[bool] = mapped_column(Boolean)
+    overall: Mapped[Optional[float]] = mapped_column(Float)
+    passed: Mapped[Optional[bool]] = mapped_column(Boolean)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

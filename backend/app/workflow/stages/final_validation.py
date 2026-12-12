@@ -32,8 +32,9 @@ from app.validation import (
 )
 from app.versions import TEX, VersionStore
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
-from app.workflow.stages.baseline import COUNCIL_PENDING, similarity_result
+from app.workflow.stages.baseline import similarity_result
 from app.workflow.stages.formatting import formatting_result
+from app.workflow.stages.review import CouncilCheck
 from app.workflow.state import STOP, WorkflowState, approved_overrides, options_of
 
 KEY = "final.escalate"
@@ -43,7 +44,7 @@ _LABEL = {LedgerStatus.PASSED: "passed", LedgerStatus.FAILED: "failed", LedgerSt
 
 class FinalValidationStage(Stage):
     name, title = "final_validation", "Final validation"
-    implemented, phase = False, 7  # formatting + similarity today; council score and impact analysis in Phases 4 and 7
+    implemented, phase = False, 7  # formatting + similarity + council today; impact analysis in Phase 7
 
     def __init__(
         self,
@@ -53,6 +54,7 @@ class FinalValidationStage(Stage):
         validator: FormattingValidator,
         similarity: SimilarityEngine,
         ledger: ValidationLedger,
+        council: CouncilCheck,
         revision_available: bool,
     ) -> None:
         self._versions = versions
@@ -61,6 +63,7 @@ class FinalValidationStage(Stage):
         self._validator = validator
         self._similarity = similarity
         self._ledger = ledger
+        self._council = council
         self._revision_available = revision_available
 
     async def run(self, state: WorkflowState, answers: DecisionAnswers, ctx: StageContext) -> StageOutcome:
@@ -77,10 +80,7 @@ class FinalValidationStage(Stage):
         results = await self._ledger.list_results(version.id)  # this exact version only
         formatting = latest_result(results, CheckFamily.FORMATTING) or await self._validate(version, state, ctx)
         similarity = latest_result(results, CheckFamily.SIMILARITY) or await self._similarity_check(version, state, ctx)
-        review = latest_result(results, CheckFamily.REVIEW) or await self._ledger.add_result(ValidationResult(
-            session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.REVIEW,
-            status=LedgerStatus.SKIPPED, summary=COUNCIL_PENDING,
-        ))
+        review = latest_result(results, CheckFamily.REVIEW) or (await self._council.run(version, state, ctx)).result
         families = {r.check_family.value: r for r in (formatting, similarity, review)}
         passed = all(r.status != LedgerStatus.FAILED for r in families.values())
         overview = ", ".join(f"{name} {_LABEL[r.status]}" for name, r in families.items())

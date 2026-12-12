@@ -16,11 +16,13 @@ from app.formatting import LatexCompiler
 from app.journals import JournalCatalog
 from app.requirements.parser import GuidelineParser
 from app.requirements.ports import RequirementsRepository
+from app.review import ReviewCouncil, ReviewRepository
 from app.similarity import SimilarityEngine
 from app.validation import FormattingValidator, ValidationLedger
 from app.versions import VersionStore
 from app.workflow.graph import WorkflowGraph
 from app.workflow.models import WorkflowOptions
+from app.workflow.stages.review import CouncilCheck
 from app.workflow.stages import (
     ApprovalStage,
     BaselineStage,
@@ -45,17 +47,20 @@ def build_stages(
     ledger: ValidationLedger,
     guideline_parser: GuidelineParser,
     requirements: RequirementsRepository,
+    council: ReviewCouncil,
+    reviews: ReviewRepository,
 ) -> list[Stage]:
     revision = RevisionStage()
+    council_check = CouncilCheck(council, reviews, ledger, journals, versions)
     return [
         IntakeStage(versions),
         RequirementsStage(journals, versions, validator, guideline_parser, requirements),
         PlanStage(),
-        BaselineStage(versions, similarity, ledger),
+        BaselineStage(versions, similarity, ledger, council_check),
         revision,
         HumanisationStage(),
         FormattingStage(agent, versions, ledger),
-        FinalValidationStage(versions, journals, compiler, validator, similarity, ledger,
+        FinalValidationStage(versions, journals, compiler, validator, similarity, ledger, council_check,
                              revision_available=revision.implemented),
         ApprovalStage(versions, ledger),
     ]

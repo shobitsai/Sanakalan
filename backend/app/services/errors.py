@@ -77,3 +77,8 @@ class GuidelineUnreadableError(WorkspaceError):
 class GuidelineParsingError(WorkspaceError):
     def __init__(self) -> None:
         super().__init__("The language model could not read the guidelines right now — try again in a moment")
+
+
+class ReviewNotFoundError(WorkspaceError):
+    def __init__(self, review_id: str) -> None:
+        super().__init__(f"Review '{review_id}' not found")

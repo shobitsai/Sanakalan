@@ -10,6 +10,7 @@ each member is a focused service:
     versions   read / download / DOCX export / recompile edits → EDITED version
     workflow   the full workflow (in the background): stages → decisions → answers → FINAL version
     requirements  a paper's journal guidelines (text / web page / PDF) and approved requirement sets
+    reviews    the LLM Council's reports on the paper's versions
 """
 
 from __future__ import annotations
@@ -24,10 +25,12 @@ from app.documents import DocumentProcessor
 from app.formatting import DocumentConverter, LatexCompiler
 from app.journals import JournalCatalog
 from app.requirements.parser import GuidelineParser
+from app.review import ReviewCouncil
 from app.services.chat import ChatLog
 from app.similarity import SimilarityEngine
 from app.services.intake import DocumentIntakeService
 from app.services.requirements import RequirementsService
+from app.services.reviews import ReviewService
 from app.services.run_events import RunEventBroker
 from app.services.runs import FormattingRunService
 from app.services.sessions import SessionService
@@ -47,6 +50,7 @@ class Workspace:
     versions: VersionService
     workflow: WorkflowService
     requirements: RequirementsService
+    reviews: ReviewService
 
     @classmethod
     def assemble(
@@ -64,6 +68,7 @@ class Workspace:
         workflow_options: WorkflowOptions,
         guideline_parser: GuidelineParser,
         requirements_settings: RequirementsSettings,
+        council: ReviewCouncil,
         max_sessions_listed: int,
         default_session_title: str,
     ) -> "Workspace":
@@ -74,7 +79,8 @@ class Workspace:
                                     requirements=repository)
         graph = build_workflow_graph(checkpointer, agent=agent, versions=store, journals=journals, compiler=compiler,
                                      validator=validator, similarity=similarity, ledger=repository,
-                                     guideline_parser=guideline_parser, requirements=repository)
+                                     guideline_parser=guideline_parser, requirements=repository,
+                                     council=council, reviews=repository)
         return cls(
             sessions=sessions,
             intake=DocumentIntakeService(sessions, journals, documents, store, chat),
@@ -84,6 +90,7 @@ class Workspace:
                                      runs, events,
                                      workflow_options),
             requirements=RequirementsService(sessions, repository, guideline_parser, requirements_settings),
+            reviews=ReviewService(sessions, repository),
         )
 
     async def delete_session(self, session_id: str) -> None:

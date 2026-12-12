@@ -30,6 +30,7 @@ from app.services.errors import (
     ArtifactNotFoundError,
     AwaitingAnswersError,
     GuidelineNotFoundError,
+    ReviewNotFoundError,
     GuidelineParsingError,
     GuidelineUnreadableError,
     InvalidDecisionAnswerError,
@@ -76,6 +77,7 @@ _STATUS_CODES: dict[type[Exception], int] = {
     UnknownDecisionError: 422,
     InvalidDecisionAnswerError: 422,
     GuidelineNotFoundError: 404,
+    ReviewNotFoundError: 404,
     GuidelineUnreadableError: 422,
     GuidelineParsingError: 502,
 }

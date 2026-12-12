@@ -1,26 +1,32 @@
 """
 baseline.py — [4] Baseline analysis of the paper as uploaded
 ===============================================================
+Two checks of the paper as uploaded, run at the same time:
+
 * Plagiarism / novelty check through the SimilarityEngine port. Every
   flagged passage becomes a decision for the user (HITL-3: rewrite / cite /
   retain) — an integrity call autopilot never makes.
-* LLM Council review: placeholder until Phase 4 (recorded as skipped).
+* LLM Council review: independent reviews → cross-review → synthesis. Its
+  report (failed criteria, issues by section) is what the Revision Agent
+  works from; it asks the user nothing.
 
 Both results go to the validation ledger of the version that was checked.
 """
 
 from __future__ import annotations
 
+import asyncio
+
 from app.decisions import DecisionAnswers, DecisionOption, DecisionRequest
 from app.similarity import SimilarityEngine, SimilarityFinding, SimilarityReport
 from app.validation import CheckFamily, LedgerStatus, ValidationLedger, ValidationResult
 from app.versions import VersionStore
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
+from app.workflow.stages.review import CouncilCheck
 from app.workflow.state import WorkflowState
 
 FINDING_PREFIX = "finding:"
 REWRITE, CITE, RETAIN = "rewrite", "cite", "retain"
-COUNCIL_PENDING = "LLM Council review arrives in Phase 4."
 
 
 def similarity_result(session_id: str, version_id: str, report: SimilarityReport) -> ValidationResult:
@@ -52,30 +58,33 @@ def finding_decision(finding: SimilarityFinding, stage: str) -> DecisionRequest:
 
 class BaselineStage(Stage):
     name, title = "baseline", "Baseline analysis"
-    implemented, phase = False, 4
 
-    def __init__(self, versions: VersionStore, similarity: SimilarityEngine, ledger: ValidationLedger) -> None:
+    def __init__(self, versions: VersionStore, similarity: SimilarityEngine, ledger: ValidationLedger,
+                 council: CouncilCheck) -> None:
         self._versions = versions
         self._similarity = similarity
         self._ledger = ledger
+        self._council = council
 
     async def run(self, state: WorkflowState, answers: DecisionAnswers, ctx: StageContext) -> StageOutcome:
+        review = (state.get("review") or {}).get("headline", "")
         if answers:  # HITL-3 answered: keep the decisions for the Revision Agent
             decisions = {key.removeprefix(FINDING_PREFIX): value for key, value in answers.items()}
-            return StageOutcome(summary=f"Recorded your decision on {len(decisions)} flagged passage(s). "
-                                        + COUNCIL_PENDING, update={"finding_decisions": decisions})
+            return StageOutcome(summary=f"Recorded your decision on {len(decisions)} flagged passage(s). {review}",
+                                update={"finding_decisions": decisions})
 
         version = await self._versions.get(state["current_version_id"])
         ctx.status("Checking the paper for plagiarism / overlap with published work...")
-        report = await self._similarity.check(await self._versions.read_manuscript(version), version.id)
+        report, council = await asyncio.gather(
+            self._similarity.check(await self._versions.read_manuscript(version), version.id),
+            self._council.run(version, state, ctx),
+        )
         await self._ledger.add_result(similarity_result(ctx.session_id, version.id, report))
-        await self._ledger.add_result(ValidationResult(
-            session_id=ctx.session_id, version_id=version.id, check_family=CheckFamily.REVIEW,
-            status=LedgerStatus.SKIPPED, summary=COUNCIL_PENDING,
-        ))
-        update = {"similarity": report.model_dump(mode="json")}
+        review = council.report.headline()
+        update = {"similarity": report.model_dump(mode="json"), "review": council.state()}
         if report.flagged:
             return StageOutcome.ask([finding_decision(f, self.name) for f in report.flagged],
-                                    summary=f"{len(report.flagged)} passage(s) need your decision.", update=update)
+                                    summary=f"{len(report.flagged)} passage(s) need your decision. {review}",
+                                    update=update)
         plagiarism = ("not run — " + " ".join(report.limitations)) if not report.available else "nothing flagged."
-        return StageOutcome(summary=f"Plagiarism check: {plagiarism} {COUNCIL_PENDING}", update=update)
+        return StageOutcome(summary=f"Plagiarism check: {plagiarism} {review}", update=update)

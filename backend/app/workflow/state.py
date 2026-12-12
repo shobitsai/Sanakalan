@@ -31,6 +31,7 @@ class WorkflowState(TypedDict, total=False):
     requirements_draft: dict[str, Any]  # while the Requirements stage waits for conflict decisions
     plan: dict[str, Any]
     similarity: dict[str, Any]  # baseline SimilarityReport
+    review: dict[str, Any]  # the council's last review: report id, overall, failed criteria (CouncilOutcome.state)
     finding_decisions: dict[str, Optional[str]]  # finding id → rewrite / cite / retain (for the Revision Agent)
     formatting: dict[str, Any]  # {"thread", "waiting"} while the Formatting Agent waits for answers
     final_check: dict[str, Any]  # last final-validation verdict

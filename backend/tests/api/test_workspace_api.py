@@ -136,3 +136,26 @@ def test_guidelines_api(client):
     assert client.delete(f"/api/sessions/{sid}/guidelines/{body['id']}").status_code == 404
     assert client.get(f"/api/sessions/{sid}/requirements").json() == []
     assert client.get("/api/sessions/nope/guidelines").status_code == 404
+
+
+def test_reviews_api(make_settings, tmp_path, make_workspace):
+    from app.db.memory import InMemoryRepository
+    from app.review import ReviewReport
+
+    repository = InMemoryRepository()
+    app = create_app(make_settings(GROQ_API_KEY="gsk-test", STORAGE__LOCAL_PATH=str(tmp_path)))
+    with TestClient(app) as client:
+        workspace = make_workspace(repository=repository)
+        app.dependency_overrides[get_workspace] = lambda: workspace
+        sid = _new_session(client)["id"]
+        assert client.get(f"/api/sessions/{sid}/reviews").json() == []
+        report = ReviewReport(session_id=sid, version_id="v1", rubric_version="r", content_hash="h", available=False,
+                              pass_score=3.0, limitations=["No reviewer model has an API key configured."])
+        client.portal.call(repository.add_review, report)
+
+        [summary] = client.get(f"/api/sessions/{sid}/reviews").json()
+        assert (summary["id"], summary["available"], summary["reviewers"]) == (report.id, False, 0)
+        assert summary["headline"] == "Not reviewed — No reviewer model has an API key configured."
+        assert client.get(f"/api/sessions/{sid}/reviews/{report.id}").json()["limitations"] == report.limitations
+        assert client.get(f"/api/sessions/{sid}/reviews/nope").status_code == 404
+        assert client.get("/api/sessions/nope/reviews").status_code == 404

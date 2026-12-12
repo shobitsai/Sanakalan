@@ -32,6 +32,7 @@ from app.requirements.parser import LLMGuidelineParser
 from app.services.workspace import Workspace
 from app.similarity import SimilarityEngine
 from app.similarity.factory import build_similarity_engine
+from app.review.factory import build_review_council
 from app.storage.base import BaseArtifactStorage
 from app.storage.factory import build_storage
 from app.validation import FormattingValidator
@@ -91,6 +92,7 @@ class Container:
                 guideline_parser=LLMGuidelineParser(llm_provider, settings.requirements.parse_chunk_chars,
                                                     settings.requirements.parse_max_chunks),
                 requirements_settings=settings.requirements,
+                council=build_review_council(settings),
                 max_sessions_listed=settings.workspace.max_sessions_listed,
                 default_session_title=settings.workspace.default_session_title,
             )

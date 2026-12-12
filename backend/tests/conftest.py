@@ -97,11 +97,13 @@ def make_workspace(tmp_path, make_agent, catalog):
     from app.workflow.models import WorkflowOptions
     from app.config import RequirementsSettings
     from app.review import UnavailableReviewCouncil
+    from app.humanisation import UnavailableHumaniser
     from app.revision import UnavailableRevisionAgent
     from tests.stubs import FakeConverter, FakeGuidelineParser
 
     def _make(compiler=None, repository=None, storage=None, converter=None, interpreter=None, similarity=None,
-              workflow_options=None, checkpointer=None, guideline_parser=None, council=None, reviser=None):
+              workflow_options=None, checkpointer=None, guideline_parser=None, council=None, reviser=None,
+              humaniser=None):
         repository = repository or InMemoryRepository()
         storage = storage or LocalArtifactStorage(tmp_path / "storage")
         compiler = compiler or FakeCompiler()
@@ -122,6 +124,7 @@ def make_workspace(tmp_path, make_agent, catalog):
             requirements_settings=RequirementsSettings(),
             council=council or UnavailableReviewCouncil("No reviewer models in tests."),
             reviser=reviser or UnavailableRevisionAgent("No revision model in tests."),
+            humaniser=humaniser or UnavailableHumaniser("No style model in tests."),
             max_sessions_listed=50,
             default_session_title="Untitled paper",
         )

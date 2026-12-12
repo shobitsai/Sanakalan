@@ -6,7 +6,7 @@ from app.workflow.stages.baseline import BaselineStage
 from app.workflow.stages.final_validation import FinalValidationStage
 from app.workflow.stages.formatting import FormattingStage
 from app.workflow.stages.intake import IntakeStage
-from app.workflow.stages.placeholders import HumanisationStage
+from app.workflow.stages.humanisation import HumanisationStage
 from app.workflow.stages.plan import PlanStage
 from app.workflow.stages.requirements import RequirementsStage
 from app.workflow.stages.revision import RevisionStage

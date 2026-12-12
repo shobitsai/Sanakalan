@@ -34,6 +34,7 @@ class WorkflowState(TypedDict, total=False):
     review: dict[str, Any]  # the council's last review: report id, overall, failed criteria (CouncilOutcome.state)
     finding_decisions: dict[str, Optional[str]]  # finding id → rewrite / cite / retain (for the Revision Agent)
     revision: dict[str, Any]  # the Revision Agent's last round: proposed edits, what was applied, the version made
+    humanisation: dict[str, Any]  # the readability pass: checked rewrites by part, what was applied
     formatting: dict[str, Any]  # {"thread", "waiting"} while the Formatting Agent waits for answers
     final_check: dict[str, Any]  # last final-validation verdict
     revision_rounds: int

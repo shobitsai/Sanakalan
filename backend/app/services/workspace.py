@@ -26,6 +26,7 @@ from app.formatting import DocumentConverter, LatexCompiler
 from app.journals import JournalCatalog
 from app.requirements.parser import GuidelineParser
 from app.review import ReviewCouncil
+from app.humanisation import Humaniser
 from app.revision import RevisionAgent
 from app.services.chat import ChatLog
 from app.similarity import SimilarityEngine
@@ -71,6 +72,7 @@ class Workspace:
         requirements_settings: RequirementsSettings,
         council: ReviewCouncil,
         reviser: RevisionAgent,
+        humaniser: Humaniser,
         max_sessions_listed: int,
         default_session_title: str,
         revert_drop: float = 0.25,
@@ -83,7 +85,7 @@ class Workspace:
         graph = build_workflow_graph(checkpointer, agent=agent, versions=store, journals=journals, compiler=compiler,
                                      validator=validator, similarity=similarity, ledger=repository,
                                      guideline_parser=guideline_parser, requirements=repository,
-                                     council=council, reviews=repository, reviser=reviser,
+                                     council=council, reviews=repository, reviser=reviser, humaniser=humaniser,
                                      revert_drop=revert_drop)
         return cls(
             sessions=sessions,

@@ -13,7 +13,6 @@ Long guidelines are read in chunks; rules from all chunks are combined.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import unicodedata
@@ -23,6 +22,7 @@ from typing import Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.llm import AbstractLLMProvider
+from app.llm.structured import StructuredOutputError, ask_structured
 from app.requirements.models import ExtractedRule, ExtractedRules, RuleOrigin, SourcedRule
 from app.requirements.settings import SETTINGS
 
@@ -71,7 +71,7 @@ def chunks(text: str, size: int, limit: int) -> list[str]:
 
 class LLMGuidelineParser(GuidelineParser):
     def __init__(self, llm_provider: AbstractLLMProvider, chunk_chars: int, max_chunks: int) -> None:
-        self._llm = llm_provider.get_chat_model().with_structured_output(ExtractedRules)
+        self._model = llm_provider.get_chat_model()
         self._chunk_chars = chunk_chars
         self._max_chunks = max_chunks
 
@@ -82,8 +82,10 @@ class LLMGuidelineParser(GuidelineParser):
         pieces = chunks(text, self._chunk_chars, self._max_chunks)
         unread = 0
         for piece in pieces:
-            result = await self._read([system, HumanMessage(content=piece)])
-            if result is None:  # one unreadable answer must not lose the other pieces
+            try:
+                result, _ = await ask_structured(self._model, ExtractedRules, [system, HumanMessage(content=piece)])
+            except StructuredOutputError:  # one unreadable answer must not lose the other pieces
+                logger.warning("A guideline piece was skipped: the model's answer could not be read")
                 unread += 1
                 continue
             found.extend(result.rules)
@@ -91,45 +93,9 @@ class LLMGuidelineParser(GuidelineParser):
             raise GuidelineReadError("The model's answers could not be read")
         return found
 
-    async def _read(self, messages: list) -> Optional[ExtractedRules]:
-        """The model's rules for one piece; retried once when its structured answer is malformed."""
-        for _ in range(2):
-            try:
-                return ExtractedRules.model_validate(await self._llm.ainvoke(messages))
-            except Exception as exc:
-                if not _is_malformed_output(exc):
-                    raise
-                recovered = _recover(exc)
-                if recovered is not None:
-                    return recovered
-                logger.warning("The model's answer for a guideline piece was not valid", exc_info=True)
-        return None
-
 
 class GuidelineReadError(Exception):
     """No part of the guideline could be read by the model."""
-
-
-def _recover(exc: Exception) -> Optional[ExtractedRules]:
-    """Rules from a structured answer the provider rejected only for its form (e.g. Groq: wrong tool name)."""
-    body = getattr(exc, "body", None)
-    generation = body.get("error", {}).get("failed_generation") if isinstance(body, dict) else None
-    if not isinstance(generation, str):
-        return None
-    try:
-        data = json.loads(generation)
-        data = data.get("arguments", data) if isinstance(data, dict) else data
-        data = json.loads(data) if isinstance(data, str) else data
-        return ExtractedRules.model_validate({"rules": data} if isinstance(data, list) else data)
-    except (ValueError, TypeError, AttributeError):
-        return None
-
-
-def _is_malformed_output(exc: Exception) -> bool:
-    text = str(exc)
-    return ("tool_use_failed" in text or "output_parse_failed" in text or "Failed to parse tool call" in text
-            or type(exc).__name__ in {
-        "OutputParserException", "ValidationError"})
 
 
 # ── grounding ─────────────────────────────────────────────────
@@ -146,10 +112,18 @@ def _letters(text: str) -> str:
 
 
 def quoted_in(quote: str, text: str) -> bool:
-    """The quote occurs in the text (ignoring case, spacing, quote marks and punctuation)."""
+    """The quote identifies a sentence of the text (long enough, and it occurs there)."""
     if len(_normalise(quote).split()) < 3 or len(_letters(quote)) < 10:  # too short to identify a sentence
         return False
-    return _normalise(quote) in _normalise(text) or _letters(quote) in _letters(text)
+    return occurs_in(quote, text)
+
+
+def occurs_in(quote: str, text: str) -> bool:
+    """The quote occurs in the text, however short (ignoring case, spacing, quote marks and punctuation)."""
+    wanted = _normalise(quote).strip(" .,;:!?")
+    if not wanted:
+        return False
+    return wanted in _normalise(text) or (len(_letters(quote)) >= 10 and _letters(quote) in _letters(text))
 
 
 def ground(

@@ -132,7 +132,7 @@ class _Answers:
     def get_chat_model(self):
         return self
 
-    def with_structured_output(self, _schema):
+    def with_structured_output(self, _schema, **_kwargs):
         return self
 
     async def ainvoke(self, _messages):
@@ -165,3 +165,10 @@ async def test_an_unreadable_answer_is_retried_once():
         await LLMGuidelineParser(_Answers(prose, prose), 1000, 4).extract("Line numbers are required.")
     with pytest.raises(RuntimeError):  # other errors (network, quota) are not hidden
         await LLMGuidelineParser(_Answers(RuntimeError("quota")), 1000, 4).extract("Line numbers are required.")
+
+
+async def test_xml_style_tool_calls_are_recovered():
+    generation = ('<tool_call>\n<function=extracted_rules>\n<parameter=rules>\n'
+                  f'{json.dumps([RULE])}\n</parameter>\n</function>\n</tool_call>')
+    rules = await LLMGuidelineParser(_Answers(_GroqError("tool_use_failed", generation)), 1000, 4).extract("x")
+    assert [(r.setting, r.value) for r in rules] == [("line_numbers", "yes")]

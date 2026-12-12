@@ -195,6 +195,22 @@ class WorkflowService:
                     await self._recover(run)
                 except Exception:
                     logger.exception("Could not recover workflow run %s", run.id)
+        await self._release_finished()
+
+    async def _release_finished(self) -> None:
+        """Sessions a stop cut off while their run was being closed: the run is over, the session still busy."""
+        for status in (SessionStatus.RUNNING, SessionStatus.AWAITING_INPUT):
+            for session in await self._sessions.with_status(status):
+                if session.active_run_id:
+                    continue  # a chat run (the run service handles those)
+                run = await self.latest(session.id)
+                if run is None or run.status.active:
+                    continue
+                logger.info("Releasing session %s: its workflow run %s already ended", session.id, run.id)
+                failed = run.status == WorkflowStatus.FAILED
+                await self._sessions.update(session.id, status=SessionStatus.FAILED if failed else SessionStatus.COMPLETED)
+                await self._chat.say(session.id, MessageRole.ASSISTANT, run.outcome or "Workflow finished.",
+                                     workflow_run_id=run.id, version_id=run.final_version_id, error=failed)
 
     async def cancel(self, session_id: str) -> None:
         """Stop the session's run step, if any (e.g. the session is being deleted)."""

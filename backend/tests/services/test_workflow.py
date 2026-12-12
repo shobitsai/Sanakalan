@@ -300,6 +300,26 @@ async def test_a_running_run_continues_after_a_restart(make_workspace):
     assert await _pending_keys(restarted, session.id) == ["approval.final"]
 
 
+async def test_a_session_left_busy_by_a_stop_while_closing_its_run_is_released(make_workspace):
+    repository, saver = InMemoryRepository(), InMemorySaver()
+    ws = make_workspace(repository=repository, checkpointer=saver)
+    session, _ = await _paper(ws)
+    await _start(ws, session.id, autopilot=True)
+    await _decide(ws, session.id, {"approval.final": "approve"})
+    run = await ws.workflow.latest(session.id)
+    assert run.status == WorkflowStatus.COMPLETED
+    # the server stopped after the run was recorded as completed, before the session was freed
+    await ws.sessions.update(session.id, status=SessionStatus.RUNNING)
+    said = len(await ws.sessions.messages(session.id))
+    await ws.aclose()
+
+    restarted = make_workspace(repository=repository, checkpointer=saver)
+    await restarted.recover()
+    assert (await restarted.sessions.get(session.id)).status == SessionStatus.COMPLETED
+    messages = await restarted.sessions.messages(session.id)
+    assert len(messages) == said + 1 and messages[-1].content == run.outcome
+
+
 async def test_a_run_without_its_checkpoint_is_marked_failed(make_workspace):
     repository = InMemoryRepository()
     ws = make_workspace(repository=repository)

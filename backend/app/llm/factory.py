@@ -9,6 +9,7 @@ providers.py and register it in `_PROVIDERS` — nothing else changes.
 from __future__ import annotations
 
 from dataclasses import replace
+from collections.abc import Sequence
 from typing import Optional
 
 from app.config import Settings
@@ -44,17 +45,20 @@ def create_llm_provider(
 
 def build_model_chain(
     settings: Settings, provider: str, model: str, gen: LLMGenerationConfig,
-    fallbacks: Optional[list[str]] = None,
+    fallbacks: Optional[list[str]] = None, backups: Sequence[tuple[str, str]] = (),
 ) -> Optional[AbstractLLMProvider]:
-    """The given model, backed up by each provider in `fallbacks` (default `settings.llm.fallbacks`),
-    each with its default model.
+    """The given model, then the specific `backups` (provider, model), then each provider in `fallbacks`
+    (default `settings.llm.fallbacks`) with its default model — each model once.
 
     Providers without an API key are left out; None when no provider in the chain has one. In a chain
     each model gets few retries and a short timeout, so a busy or exhausted model hands over quickly.
     """
-    wanted = [(provider, model)] + [(name, settings.llm_model(name))
-                                    for name in (settings.llm.fallbacks if fallbacks is None else fallbacks)
-                                    if name != provider]
+    wanted: list[tuple[str, str]] = []
+    for pair in [(provider, model), *backups,
+                 *((name, settings.llm_model(name))
+                   for name in (settings.llm.fallbacks if fallbacks is None else fallbacks) if name != provider)]:
+        if pair not in wanted:
+            wanted.append(pair)
     if gen.reasoning_effort is None:
         gen = replace(gen, reasoning_effort=settings.llm.reasoning_effort)
     chained = len(wanted) > 1

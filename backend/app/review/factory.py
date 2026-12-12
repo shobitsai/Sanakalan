@@ -1,7 +1,8 @@
 """
 factory.py — The council from configuration (settings.review)
 ================================================================
-Each reviewer is backed up by the other providers (settings.llm.fallbacks);
+Each reviewer is backed up by its own `backups` (e.g. Muse Ember), then by the
+other providers (settings.llm.fallbacks);
 reviewers with no key in their chain are skipped; with none left
 (or the council turned off) the workflow records the review as not run.
 """
@@ -28,7 +29,8 @@ def build_review_council(settings: Settings) -> ReviewCouncil:
                               timeout_seconds=config.timeout_seconds, max_retries=config.max_retries)
 
     def build(spec: ReviewerModel) -> AbstractLLMProvider | None:
-        chain = build_model_chain(settings, spec.provider, spec.model, gen)
+        chain = build_model_chain(settings, spec.provider, spec.model, gen,
+                                  backups=[(b.provider, b.model) for b in spec.backups])
         if chain is None:
             logger.warning("Council: %s (%s) skipped — no API key for it or its backups", spec.model, spec.provider)
         return chain

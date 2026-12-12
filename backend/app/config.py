@@ -211,11 +211,19 @@ class RequirementsSettings(BaseModel):
     fetch_max_bytes: int = 10_000_000
 
 
-class ReviewerModel(BaseModel):
+class ModelRef(BaseModel):
     provider: LLMProviderName
     model: str
+
+
+MUSE_EMBER = ModelRef(provider="openrouter", model="meta/muse-ember-1.1:free")
+
+
+class ReviewerModel(ModelRef):
     # shorter paper text for this reviewer (e.g. Groq's free tier allows 8,000 tokens per minute)
     max_paper_chars: Optional[int] = None
+    # tried right after this reviewer's own model, before the general backups (settings.llm.fallbacks)
+    backups: list[ModelRef] = Field(default_factory=list)
 
 
 class ReviewSettings(BaseModel):
@@ -228,8 +236,11 @@ class ReviewSettings(BaseModel):
     enabled: bool = True
     reviewers: list[ReviewerModel] = Field(default_factory=lambda: [
         ReviewerModel(provider="openrouter", model="nvidia/nemotron-3.5-super-vl:free"),
-        ReviewerModel(provider="gemini", model="gemini-3.5-flash"),
-        ReviewerModel(provider="groq", model="openai/gpt-oss-120b", max_paper_chars=12_000),
+        # Meta's Muse Ember (a vendor no other reviewer uses) stands in when Gemini's or Groq's free
+        # quota runs out, so the council still reaches two reviewers; it cannot answer without thinking,
+        # so it backs up reasoning jobs only, never quick edits
+        ReviewerModel(provider="gemini", model="gemini-3.5-flash", backups=[MUSE_EMBER]),
+        ReviewerModel(provider="groq", model="openai/gpt-oss-120b", max_paper_chars=12_000, backups=[MUSE_EMBER]),
         # (qwen/qwen3.8-27b on Groq's free tier allows only 1,000 output tokens a minute — too few for a review)
     ])
     # merges the reviews into one report (None: the first reviewer that has a key)

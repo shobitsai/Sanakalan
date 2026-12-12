@@ -227,3 +227,14 @@ def test_short_evidence_counts_when_it_occurs():
     paper = paper_text(PAPER, 10**9)[0]
     assert evidence_found("Latency fell by 20%.", paper) and evidence_found("“We use LRU.”", paper)
     assert not evidence_found("We use FIFO.", paper) and not evidence_found("  ", paper)
+
+
+def test_subsections_are_shown_as_parts_of_their_section():
+    nested = PAPER.model_copy(update={"sections": [
+        Section(heading="Methodology", source_heading="3 Methodology", content=""),
+        Section(heading="Data", source_heading="3.1 Data", level=2, content="Hourly load from 42 buildings."),
+        Section(heading="Results", source_heading="4 Results", content="")]})
+    text = paper_text(nested, 10**9)[0]
+    assert "SECTION “3 Methodology”:\n(no text of its own: its content is in the subsections that follow)" in text
+    assert "SUBSECTION “3.1 Data” (part of the section above):\nHourly load from 42 buildings." in text
+    assert "SECTION “4 Results”:\n\n" in text + "\n"  # an empty section with no subsections stays empty

@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-RUBRIC_VERSION = "2026-12-12.1"
+RUBRIC_VERSION = "2026-12-12.2"
 
 CouncilCriterion = Literal[
     "requirements", "methodology", "results", "language", "literature", "structure",

@@ -52,6 +52,22 @@ def _words(text: str) -> int:
     return len(text.split())
 
 
+def _sections(manuscript: Manuscript) -> list[tuple[str, str]]:
+    """(title, body) per section: headings as the paper numbers them, subsections marked as such, and a
+    heading whose text is all in its subsections said to be so (not read as an empty section)."""
+    found = manuscript.sections
+    out = []
+    for i, s in enumerate(found):
+        heading = s.source_heading.strip() or s.heading
+        title = (f"SECTION “{heading}”" if s.level <= 1
+                 else f"{'  ' * (s.level - 1)}SUBSECTION “{heading}” (part of the section above)")
+        body = s.content
+        if not body.strip() and i + 1 < len(found) and found[i + 1].level > s.level:
+            body = "(no text of its own: its content is in the subsections that follow)"
+        out.append((title, body))
+    return out
+
+
 def paper_text(manuscript: Manuscript, max_chars: int) -> tuple[str, bool]:
     """The paper as reviewers read it, and whether it had to be shortened to fit `max_chars`."""
     head = [f"TITLE: {manuscript.title or '(none)'}",
@@ -59,8 +75,7 @@ def paper_text(manuscript: Manuscript, max_chars: int) -> tuple[str, bool]:
             f"KEYWORDS: {', '.join(manuscript.keywords) or '(none)'}"]
     references = (f"REFERENCES ({len(manuscript.references)}):\n"
                   + "\n".join(f"[{i}] {r}" for i, r in enumerate(manuscript.references, start=1)))
-    sections = [(f"SECTION “{s.heading}”" + ("" if s.level <= 1 else f" (level {s.level})"), s.content)
-                for s in manuscript.sections]
+    sections = _sections(manuscript)
 
     def build(bodies: list[str], refs: str) -> str:
         parts = head + [f"{title}:\n{body}" for (title, _), body in zip(sections, bodies)] + [refs]

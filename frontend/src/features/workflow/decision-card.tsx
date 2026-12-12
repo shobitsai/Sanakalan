@@ -3,6 +3,7 @@
 import { Scale } from "lucide-react";
 import { useState } from "react";
 
+import { EditDiff } from "@/features/chat/edit-diffs";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,27 @@ interface Props {
  * questions, accepting open issues, and the final approval.
  * Required decisions must be answered; the rest may be skipped.
  */
+/** A Revision Agent edit as the user reviews it: the word diff, warnings and any reference it adds. */
+function ProposedEdit({ decision }: { decision: Decision }) {
+  const { part = "", before = "", after = "", reference = "", warnings = "" } = decision.context ?? {};
+  return (
+    <div className="space-y-1.5">
+      <EditDiff
+        defaultOpen
+        edit={{ title: part ? `In ${part}` : decision.prompt, part, instruction: "", before, after,
+                warnings: warnings.split("\n").filter(Boolean) }}
+        note="only this part changes, and only if you accept — the version before it stays in the version menu"
+      />
+      {reference && (
+        <p className="rounded-lg border px-3 py-2 text-xs">
+          <span className="font-mono text-[10px] text-muted-foreground uppercase">Adds to the references · </span>
+          {reference}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function DecisionCard({ decisions, stages, onDecide, busy }: Props) {
   const [answers, setAnswers] = useState<Answers>(() =>
     Object.fromEntries(decisions.map((d) => [d.id, d.kind === "text" ? null : d.recommended])),
@@ -48,6 +70,7 @@ export function DecisionCard({ decisions, stages, onDecide, busy }: Props) {
             {decision.reason && (
               <p className="rounded-lg bg-muted px-3 py-2 text-xs whitespace-pre-wrap text-muted-foreground">{decision.reason}</p>
             )}
+            {decision.kind === "review_diff" && <ProposedEdit decision={decision} />}
             {decision.kind === "text" ? (
               <Textarea
                 value={answers[decision.id] ?? ""}

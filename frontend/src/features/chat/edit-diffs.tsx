@@ -16,7 +16,7 @@ export function EditDiffs({ edits }: { edits: ContentEdit[] }) {
   );
 }
 
-function EditDiff({ edit, defaultOpen }: { edit: ContentEdit; defaultOpen: boolean }) {
+export function EditDiff({ edit, defaultOpen, note }: { edit: ContentEdit; defaultOpen: boolean; note?: string }) {
   const segments = useMemo(() => wordDiff(edit.before, edit.after), [edit.before, edit.after]);
   const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
@@ -68,7 +68,7 @@ function EditDiff({ edit, defaultOpen }: { edit: ContentEdit; defaultOpen: boole
           {edit.before && edit.after && (
             <><span className="line-through">removed</span> · <span className="underline decoration-2 underline-offset-2">added</span> · </>
           )}
-          nothing else in the paper changed — earlier versions stay in the version menu
+          {note ?? "nothing else in the paper changed — earlier versions stay in the version menu"}
         </p>
       </div>
     </details>

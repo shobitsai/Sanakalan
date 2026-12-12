@@ -237,6 +237,8 @@ export interface Decision {
   placeholder: string;
   allow_skip: boolean;
   autopilot: boolean;
+  /** what the decision refers to; review_diff: part, before, after, reference, warnings (newline-separated) */
+  context: Record<string, string>;
   status: DecisionStatus;
   answer: string | null;
   answered_by: "user" | "autopilot" | null;

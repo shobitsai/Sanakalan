@@ -47,7 +47,8 @@ export function WorkflowLauncher({ sessionId, onStart, disabled }: {
         <div className="px-1.5 pt-1">
           <p className="text-sm font-medium">Run the full workflow</p>
           <p className="text-xs text-muted-foreground">
-            Requirements, plan, plagiarism check, formatting, final validation — then you approve the final version.
+            Requirements, plan, plagiarism check and council review, targeted revision (you review every edit),
+            formatting, final validation — then you approve the final version.
           </p>
         </div>
         <Toggle checked={autopilot} onChange={setAutopilot} label="Autopilot"

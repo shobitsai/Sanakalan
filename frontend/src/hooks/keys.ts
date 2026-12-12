@@ -10,6 +10,7 @@ export const keys = {
   questions: (id: string) => ["questions", id] as const,
   workflow: (id: string) => ["workflow", id] as const,
   decisions: (id: string) => ["decisions", id] as const,
+  decisionLog: (id: string) => ["decision-log", id] as const,
   guidelines: (id: string) => ["guidelines", id] as const,
   requirements: (id: string) => ["requirements", id] as const,
   reviews: (id: string) => ["reviews", id] as const,

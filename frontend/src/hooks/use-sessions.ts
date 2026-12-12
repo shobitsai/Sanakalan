@@ -49,6 +49,12 @@ export function useWorkflow(sessionId: string) {
   return { run: run.data ?? null, pending: decisions.data ?? [] };
 }
 
+/** Every workflow decision of the session — asked, answered or skipped — for the chat history. */
+export function useDecisionLog(sessionId: string) {
+  const { data } = useSWR(keys.decisionLog(sessionId), () => workflowApi.decisions(sessionId));
+  return data ?? [];
+}
+
 /** The paper's journal guidelines (read when added) and the requirement sets runs approved. */
 export function useRequirements(sessionId: string) {
   const guidelines = useSWR(keys.guidelines(sessionId), () => requirementsApi.guidelines(sessionId));
@@ -78,6 +84,7 @@ export async function refreshSession(sessionId: string): Promise<void> {
     mutate(keys.questions(sessionId)),
     mutate(keys.workflow(sessionId)),
     mutate(keys.decisions(sessionId)),
+    mutate(keys.decisionLog(sessionId)),
     mutate(keys.requirements(sessionId)),
     mutate(keys.reviews(sessionId)),
     mutate(keys.sessions),

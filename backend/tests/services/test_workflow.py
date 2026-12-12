@@ -351,3 +351,21 @@ async def test_options_default_from_settings(make_workspace):
     await ws.workflow.wait(session.id)
     assert await _pending_keys(ws, session.id) == ["approval.final"]
 
+
+
+# ── the chat records what was asked and answered ──────────────
+
+async def test_the_chat_names_the_decisions_asked_and_answered(make_workspace):
+    ws = make_workspace()
+    session, _ = await _paper(ws)
+    await _start(ws, session.id)
+    (plan,) = await ws.workflow.decisions(session.id, pending_only=True)
+    await _decide(ws, session.id, {plan.key: "approve"})
+
+    messages = await ws.sessions.messages(session.id)
+    asked = next(m for m in messages if m.data.get("decision_ids") and m.role.value == "assistant")
+    answered = next(m for m in messages if m.content.startswith("Answered"))
+    # the chat shows each question with its answer, so both messages point at the stored decision
+    assert plan.id in asked.data["decision_ids"] and answered.data["decision_ids"] == [plan.id]
+    [stored] = [d for d in await ws.workflow.decisions(session.id) if d.id == plan.id]
+    assert (stored.answer, stored.answered_by) == ("approve", "user")

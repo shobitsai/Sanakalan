@@ -5,21 +5,31 @@ import { CircleHelp, Info, TriangleAlert } from "lucide-react";
 import { LogoMark } from "@/components/common/logo";
 import { RichText } from "@/components/common/rich-text";
 import { EditDiffs } from "@/features/chat/edit-diffs";
+import { answerQAs, decisionQA, messageDecisions, QAList } from "@/features/chat/qa-list";
 import { VersionChip } from "@/features/chat/version-chip";
-import type { ChatMessage, DocumentVersion } from "@/types/api";
+import type { Answers, ChatMessage, Decision, DocumentVersion, Question } from "@/types/api";
 
 interface Props {
   message: ChatMessage;
   versions: DocumentVersion[];
+  /** every workflow decision of the session (asked and answered) */
+  decisions: Decision[];
+  /** every question the formatting agent asked in this chat, by id */
+  questions: Map<string, Question>;
 }
 
-export function MessageItem({ message, versions }: Props) {
+export function MessageItem({ message, versions, decisions, questions }: Props) {
   const { role, content, data } = message;
+  const asked = messageDecisions(message, decisions).map(decisionQA);
 
   if (role === "user") {
+    const answered = data.answers ? answerQAs(data.answers as Answers, questions) : asked;
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">{content}</div>
+        <div className="max-w-[85%] space-y-2 rounded-2xl bg-muted px-4 py-2.5 text-sm">
+          <p className="whitespace-pre-wrap">{content}</p>
+          <QAList items={answered} />
+        </div>
       </div>
     );
   }
@@ -45,6 +55,7 @@ export function MessageItem({ message, versions }: Props) {
       <div className="min-w-0 flex-1 space-y-2.5">
         <RichText text={content} />
         {data.edits && data.edits.length > 0 && <EditDiffs edits={data.edits} />}
+        <QAList items={asked} />
         {data.questions && data.questions.length > 0 && (
           <ul className="space-y-1 text-xs text-muted-foreground">
             {data.questions.map((question) => (

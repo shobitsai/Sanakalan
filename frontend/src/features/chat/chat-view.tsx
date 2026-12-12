@@ -1,14 +1,14 @@
 "use client";
 
 import { FileQuestion, PanelRightOpen } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { IconButton } from "@/components/common/icon-button";
 import { StatusIcon, statusLabel } from "@/components/common/status-icon";
 import { Skeleton } from "@/components/ui/skeleton";
-import { refreshSession, useSession, useWorkflow } from "@/hooks/use-sessions";
+import { refreshSession, useDecisionLog, useSession, useWorkflow } from "@/hooks/use-sessions";
 import { useAgentRun } from "@/hooks/use-agent-run";
 import { ApiError, sessionsApi } from "@/lib/api";
 import { JournalPicker } from "@/features/journals";
@@ -20,12 +20,17 @@ import { MessageItem } from "@/features/chat/message-item";
 import { QuestionCard } from "@/features/chat/question-card";
 import type { Submission } from "@/features/chat/types";
 import { uploadAttachment } from "@/features/chat/upload";
-import type { JournalChoice } from "@/types/api";
+import type { JournalChoice, Question } from "@/types/api";
 
 export function ChatView({ sessionId }: { sessionId: string }) {
   const { session, messages, versions, questions, isLoading, error } = useSession(sessionId);
   const { pendingRun, setPendingRun, paneOpen, setPaneOpen, selectVersion, setPaneTab } = useWorkspace();
   const { run: workflow, pending: decisions } = useWorkflow(sessionId);
+  const decisionLog = useDecisionLog(sessionId);
+  // every question the formatting agent asked in this chat, so answers can be shown next to them
+  const askedQuestions = useMemo(() => new Map<string, Question>(
+    messages.flatMap((message) => (message.data.questions ?? []).map((question) => [question.id, question] as const)),
+  ), [messages]);
   const { events, running, start, answer, startWorkflow, decide, stopWorkflow } = useAgentRun(sessionId, {
     onVersion: (version) => {
       selectVersion(version.id);
@@ -99,7 +104,8 @@ export function ChatView({ sessionId }: { sessionId: string }) {
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-          {messages.map((message) => <MessageItem key={message.id} message={message} versions={versions} />)}
+          {messages.map((message) => <MessageItem key={message.id} message={message} versions={versions}
+            decisions={decisionLog} questions={askedQuestions} />)}
           {workflow && (
             <WorkflowTimeline run={workflow} versions={versions} onStop={stopWorkflow} />
           )}

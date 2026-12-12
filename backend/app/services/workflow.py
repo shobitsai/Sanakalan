@@ -137,7 +137,8 @@ class WorkflowService:
         run = await self._runs.update_run(run.id, status=WorkflowStatus.RUNNING)
         await self._sessions.update(session_id, status=SessionStatus.RUNNING)
         given = sum(1 for d in resolved if d.status == DecisionStatus.ANSWERED)
-        await self._chat.say(session_id, MessageRole.USER, f"Answered {given} decision(s).", workflow_run_id=run.id)
+        await self._chat.say(session_id, MessageRole.USER, f"Answered {given} decision(s).", workflow_run_id=run.id,
+                             decision_ids=[d.id for d in resolved])  # the chat shows each question and answer
         self._launch(run, self._graph.resume(run.id, {d.key: d.answer for d in resolved}))
         return run
 

@@ -224,6 +224,26 @@ class ReviewSettings(BaseModel):
     max_retries: int = 3  # rate limits (429) are retried after the provider's wait
 
 
+class RevisionSettings(BaseModel):
+    """[5] Revision Agent: targeted edits for the council's issues and the plagiarism decisions."""
+
+    enabled: bool = True
+    # the model that plans and drafts the edits (several long calls: Groq's free tier allows too few tokens a minute)
+    model: ReviewerModel = ReviewerModel(provider="gemini", model="gemini-3.5-flash")
+    max_edits: int = 6  # edits proposed per revision round (most important issues first)
+    max_paper_chars: int = 40_000  # paper text the planner reads (longer papers: each paragraph shortened)
+    context_chars: int = 30_000  # paper text new paragraphs / sections are written from
+    temperature: float = 0.2
+    max_tokens: int = 8192
+    timeout_seconds: int = 180
+    max_retries: int = 3
+    # "cite" decisions: the source's bibliography entry from Semantic Scholar (by title)
+    citation_lookup: bool = True
+    semantic_scholar_url: str = "https://api.semanticscholar.org/graph/v1"
+    # final validation offers to undo the revision when the council scores the revised paper this much lower
+    revert_drop: float = 0.25
+
+
 class SimilaritySettings(BaseModel):
     """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
 
@@ -309,6 +329,7 @@ class Settings(BaseSettings):
     similarity: SimilaritySettings = Field(default_factory=SimilaritySettings)
     requirements: RequirementsSettings = Field(default_factory=RequirementsSettings)
     review: ReviewSettings = Field(default_factory=ReviewSettings)
+    revision: RevisionSettings = Field(default_factory=RevisionSettings)
 
     # ── Convenience accessors ─────────────────────────────────
 

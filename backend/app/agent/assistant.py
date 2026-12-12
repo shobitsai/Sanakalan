@@ -17,6 +17,7 @@ from abc import ABC, abstractmethod
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.llm import AbstractLLMProvider
+from app.llm.text import plain_typography
 
 
 class ContentAssistant(ABC):
@@ -80,7 +81,7 @@ class LLMContentAssistant(ContentAssistant):
             SystemMessage(content=_CONDENSE.format(max_words=max_words)),
             HumanMessage(content=text),
         ])
-        return str(response.content).strip()
+        return plain_typography(str(response.content).strip(), text)
 
     async def rewrite(self, text: str, instruction: str, part: str, content_format: str) -> str:
         format_rule = _FORMAT_RULES.get(content_format, _FORMAT_RULES["plain"])
@@ -88,7 +89,7 @@ class LLMContentAssistant(ContentAssistant):
             SystemMessage(content=_REWRITE.format(part=part, format_rule=format_rule)),
             HumanMessage(content=f"Instruction: {instruction}\n\nPassage:\n{text}"),
         ])
-        return str(response.content).strip()
+        return plain_typography(str(response.content).strip(), text)
 
     async def write(self, what: str, instruction: str, paper: str, content_format: str) -> str:
         cite_style = "\\cite{key}" if content_format == "latex" and "\\bibitem" in paper else "[n]"
@@ -98,7 +99,7 @@ class LLMContentAssistant(ContentAssistant):
             SystemMessage(content=system),
             HumanMessage(content=f"What to write: {instruction}\n\n--- The paper (context only) ---\n{paper}"),
         ])
-        return str(response.content).strip()
+        return plain_typography(str(response.content).strip())
 
     async def format_reference(self, details: str, examples: list[str]) -> str:
         shown = "\n".join(f"- {example}" for example in examples) or "- (no other entries: use IEEE style)"
@@ -106,4 +107,4 @@ class LLMContentAssistant(ContentAssistant):
             SystemMessage(content=_REFERENCE),
             HumanMessage(content=f"Example entries:\n{shown}\n\nDetails from the author:\n{details}"),
         ])
-        return str(response.content).strip().lstrip("-• ").strip()
+        return plain_typography(str(response.content).strip().lstrip("-• ").strip(), details)

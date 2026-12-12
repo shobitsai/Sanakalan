@@ -45,7 +45,7 @@ def model_error(exc: BaseException, limit: int = 160) -> str:
     """A short, readable reason for a failed model call (quota, timeout, ...)."""
     text = " ".join(str(exc).split()) or type(exc).__name__
     if "RESOURCE_EXHAUSTED" in text or "rate limit" in text.casefold() or " 429" in f" {text}":
-        return "the revision model's quota or rate limit is used up — try again later"
+        return "the model's quota or rate limit is used up — try again later"
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 

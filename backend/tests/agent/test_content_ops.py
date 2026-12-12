@@ -116,3 +116,21 @@ async def test_several_operations_keep_their_addresses(editor):
 
 def test_paper_context_is_truncated():
     assert paper_context(_paper(), 50).endswith("…[truncated]")
+
+
+LEAKED = ("[{'type': 'text', 'text': '• Computing methodologies ~ Computer vision; Machine learning.', "
+          "'extras': {'signature': 'EpUNCpINAVjVB3s+k8pgBRjd6Zqd31DIJg5jmlt7nP'}}]")
+
+
+async def test_a_section_a_model_reply_leaked_into_is_rewritten_from_its_real_text():
+    class AsTold(FakeAssistant):  # returns the passage it was shown, so only the unwrapping changes it
+        async def rewrite(self, text, instruction, part, content_format):
+            self.rewrites.append((part, text, instruction))
+            return text
+
+    paper = _paper().model_copy(update={"sections": [
+        *_paper().sections, Section(heading="CCS Concepts", source_heading="CCS Concepts", level=1, content=LEAKED)]})
+    assistant = AsTold()
+    edited, _ = await ContentEditor(assistant, 10_000).apply(paper, Op(op="rewrite", part="section:4", instruction="x"))
+    assert assistant.rewrites[0][1] == "• Computing methodologies ~ Computer vision; Machine learning."
+    assert edited.sections[4].content == "• Computing methodologies ~ Computer vision; Machine learning."

@@ -25,6 +25,7 @@ from app.agent.assistant import ContentAssistant
 from app.agent.content_parts import PartNotFoundError, PartRef
 from app.agent.instructions import ContentOperation
 from app.documents import Manuscript
+from app.llm.text import unwrap_content_blocks
 
 _TODO = re.compile(r"\[TODO[^\]]*\]", re.IGNORECASE)
 
@@ -121,7 +122,8 @@ class ContentEditor:
         ref = PartRef(part=op.part, paragraph=op.paragraph)
         name = parts.label(m, ref)
         before = parts.read_part(m, ref)
-        after = await self._assistant.rewrite(before, op.instruction, name, m.content_format)
+        # a model reply that leaked in as a raw list of blocks is unwrapped first (else it is kept "as written")
+        after = await self._assistant.rewrite(unwrap_content_blocks(before), op.instruction, name, m.content_format)
         if not after.strip() or after.strip() == before.strip():
             raise ContentOpError(f"“{op.instruction}” produced no change to {name}")
         edited = parts.replace_part(m, ref, after)

@@ -75,11 +75,14 @@ sankalan/
 │   │   ├── revision/                  ✅ Phase 5 — Revision Agent: planner.py (issues → ≤N targeted edits),
 │   │   │                                 reviser.py (drafts once, plagiarism rewrite/cite), apply.py (places
 │   │   │                                 accepted edits exactly), citations.py (title → Semantic Scholar)
-│   │   ├── humanisation/              🚧 Phase 6 — de-tex / re-tex, rewrite, quality checks
+│   │   ├── humanisation/              ✅ Phase 6 — opt-in readability pass: protect.py (de-tex/re-tex,
+│   │   │                                 locked tokens), checks.py (numbers, length, reading ease),
+│   │   │                                 meaning.py (embeddings), humaniser.py (≤2 attempts per paragraph)
 │   │   ├── similarity/                ✅ Phase 2 — SimilarityEngine port (similarity-service client adapter 🚧 Phase 1)
 │   │   └── observability/             🚧 Phase 0 — structured logs, LLM tracing, cost
 │   ├── evals/                         ✅ Phase 4 — council_variance.py (score stability over repeated runs)
 │   │                                  ✅ Phase 5 — revision_effect.py (issues fixed vs new, score before/after)
+│   │                                  ✅ Phase 6 — humanisation_quality.py (token/number preservation, meaning, readability)
 │   └── tests/                         ✅ mirrors app/
 │
 ├── similarity-service/                ✅ from PlagiarismChecker — refactored in Phase 1

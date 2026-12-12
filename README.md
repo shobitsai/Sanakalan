@@ -54,10 +54,10 @@ sankalan/
 │
 ├── backend/                           ✅ from FormatingAgent/backend (with git history) — core API + workflow
 │   ├── pyproject.toml  uv.lock        ✅ dependencies, locked (requirements.txt is generated from uv.lock for Docker)
-│   ├── alembic.ini  alembic/          ✅ database migrations (0001_baseline = the original schema · 0002_workflow · 0003_requirements)
+│   ├── alembic.ini  alembic/          ✅ database migrations (0001_baseline = the original schema · 0002_workflow · 0003_requirements · 0004_review_reports)
 │   ├── app/
 │   │   ├── main.py config.py container.py        ✅
-│   │   ├── api/routers/               ✅ incl. workflow.py (runs, decisions, ledger), requirements.py (guidelines) (+ auth, reports 🚧)
+│   │   ├── api/routers/               ✅ incl. workflow.py (runs, decisions, ledger), requirements.py (guidelines), reviews.py (council reports) (+ auth, reports 🚧)
 │   │   ├── agent/                     ✅ Formatting Agent (LangGraph) — run by the workflow's formatting stage
 │   │   ├── documents/ formatting/ journals/ versions/ storage/ llm/ services/   ✅
 │   │   ├── validation/                ✅ formatting checks + ledger.py (which check family passed for which version)
@@ -70,12 +70,14 @@ sankalan/
 │   │   ├── context/  knowledge/       🚧 Phase 2 — context builder, chunking + pgvector retrieval
 │   │   ├── requirements/              ✅ Phase 3 — settings.py (rule allow-list), parser.py (LLM + grounding),
 │   │   │                                 sources.py (URL/PDF), conflicts.py (rule × rule, rule × paper)
-│   │   ├── review/                    🚧 Phase 4 — LLM Council (rubric, reviewers, cross-review, synthesis)
+│   │   ├── review/                    ✅ Phase 4 — LLM Council: rubric.py (anchored 1–5 criteria), council.py
+│   │   │                                 (independent → anonymised cross-review → synthesis), context.py, factory.py
 │   │   ├── revision/                  🚧 Phase 5 — planner, applier, accept/revert rule
 │   │   ├── citations/                 🚧 Phase 5 — title → Semantic Scholar → BibTeX
 │   │   ├── humanisation/              🚧 Phase 6 — de-tex / re-tex, rewrite, quality checks
 │   │   ├── similarity/                ✅ Phase 2 — SimilarityEngine port (similarity-service client adapter 🚧 Phase 1)
 │   │   └── observability/             🚧 Phase 0 — structured logs, LLM tracing, cost
+│   ├── evals/                         ✅ Phase 4 — council_variance.py (score stability over repeated runs)
 │   └── tests/                         ✅ mirrors app/
 │
 ├── similarity-service/                ✅ from PlagiarismChecker — refactored in Phase 1
@@ -85,7 +87,7 @@ sankalan/
 ├── latex-compiler/                    ✅ from FormatingAgent — TeX Live + pandoc service (Python 3.11, Docker only)
 │
 ├── frontend/                          ✅ from FormatingAgent/frontend (with git history) — the application's only UI
-│   ├── src/features/                  ✅ sessions, chat, document, journals, workspace, workflow (timeline, decisions)
+│   ├── src/features/                  ✅ sessions, chat, document, journals, workspace, workflow (timeline, decisions, council report)
 │   │   └── similarity/ review/ revision/ versions/   🚧 Phase 8
 │   └── e2e/                           🚧 Phase 8 — Playwright
 │

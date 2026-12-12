@@ -63,6 +63,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "version": settings.app.version,
             "llm_provider": settings.llm.provider,
             "llm_model": settings.llm_model(),
+            # the models really used, in order (main model, then its backups — see LLM__FALLBACKS)
+            "llm_chain": app.state.container.llm_provider.describe(),
+            "fast_llm_chain": app.state.container.fast_llm_provider.describe(),
         }
 
     return app

@@ -67,6 +67,67 @@ class OpenAIProvider(_LangChainProvider):
         ))
 
 
+class OpenRouterProvider(_LangChainProvider):
+    """OpenRouter (many vendors' models, e.g. NVIDIA Nemotron) via its OpenAI-compatible API."""
+
+    provider_name = "OpenRouter"
+    base_url = "https://openrouter.ai/api/v1"
+
+    def __init__(self, api_key: str, model: str, gen: LLMGenerationConfig) -> None:
+        from langchain_openai import ChatOpenAI
+
+        super().__init__(model, ChatOpenAI(
+            api_key=api_key,
+            base_url=self.base_url,
+            model=model,
+            temperature=gen.temperature,
+            max_tokens=gen.max_tokens,
+            timeout=gen.timeout_seconds,
+            max_retries=gen.max_retries,
+            extra_body=self.reasoning(gen.reasoning_effort, gen.max_tokens),
+        ))
+
+    # share of the answer limit a reasoning model may spend thinking — the rest is kept for the answer
+    _THINKING_SHARE = {"low": 0.2, "medium": 0.4, "high": 0.6}
+
+    @classmethod
+    def reasoning(cls, effort: str | None, max_tokens: int) -> dict | None:
+        """OpenRouter's reasoning control (ignored by models that do not reason).
+
+        A hard thinking budget, not a bare "effort": effort is only a hint (Nemotron spent all
+        8,192 tokens thinking on a revision plan and never wrote it), a budget is obeyed exactly.
+        """
+        if effort is None:
+            return None
+        if effort == "off":
+            return {"reasoning": {"enabled": False}}
+        budget = int(max_tokens * cls._THINKING_SHARE.get(effort, cls._THINKING_SHARE["medium"]))
+        return {"reasoning": {"max_tokens": max(budget, 256)}}
+
+
+class FallbackProvider(AbstractLLMProvider):
+    """Several providers tried in order (see app/llm/fallback.py); named after the first."""
+
+    def __init__(self, providers: list[AbstractLLMProvider]) -> None:
+        from app.llm.fallback import FallbackChatModel
+
+        self._providers = providers
+        self._chat_model = FallbackChatModel(models=[p.get_chat_model() for p in providers],
+                                             names=[p.describe() for p in providers])
+
+    def get_chat_model(self) -> BaseChatModel:
+        return self._chat_model
+
+    def get_provider_name(self) -> str:
+        return self._providers[0].get_provider_name()
+
+    def get_model_name(self) -> str:
+        return self._providers[0].get_model_name()
+
+    def describe(self) -> str:
+        return " → ".join(p.describe() for p in self._providers)
+
+
 class AnthropicProvider(_LangChainProvider):
     """Anthropic (Claude) via langchain-anthropic."""
 

@@ -17,7 +17,7 @@ from app.humanisation.humaniser import Humaniser, StyleHumaniser, StyleRules, Un
 from app.humanisation.meaning import EmbeddingMeaningCheck, MeaningCheck, NoMeaningCheck
 from app.humanisation.rewriter import LLMStyleRewriter
 from app.llm import LLMGenerationConfig
-from app.llm.factory import create_llm_provider
+from app.llm.factory import build_fast_provider
 
 logger = logging.getLogger(__name__)
 
@@ -51,14 +51,12 @@ def build_humaniser(settings: Settings) -> Humaniser:
     config = settings.humanisation
     if not config.enabled:
         return UnavailableHumaniser("The humanisation pass is turned off (HUMANISATION__ENABLED=false).")
-    key = settings.llm_api_key(config.model.provider)
-    if not key:
-        return UnavailableHumaniser(
-            f"The humanisation model needs {config.model.provider.upper()}_API_KEY in backend/.env.")
-    provider = create_llm_provider(config.model.provider, api_key=key, model=config.model.model,
-                                   gen=LLMGenerationConfig(temperature=config.temperature, max_tokens=config.max_tokens,
-                                                           timeout_seconds=config.timeout_seconds,
-                                                           max_retries=config.max_retries))
+    # style rewrites are small edits: the fast model (or HUMANISATION__MODEL), with the fast backups
+    provider = build_fast_provider(settings, LLMGenerationConfig(
+        temperature=config.temperature, max_tokens=config.max_tokens, timeout_seconds=config.timeout_seconds,
+        max_retries=config.max_retries), *((config.model.provider, config.model.model) if config.model else ()))
+    if provider is None:
+        return UnavailableHumaniser("The humanisation pass needs an API key for its model or a backup in backend/.env.")
     logger.info("Humanisation: %s", provider.describe())
     rules = StyleRules(min_words=config.min_words, min_similarity=config.min_similarity,
                        max_attempts=config.max_attempts, max_paragraphs=config.max_paragraphs,

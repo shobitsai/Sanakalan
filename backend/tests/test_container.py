@@ -45,7 +45,8 @@ def test_app_factory_applies_configuration(app_settings):
     with TestClient(create_app(app_settings)) as client:
         health = client.get("/health").json()
         assert health["service"] == "Config Test App"
-        assert health["llm_provider"] == "groq"
+        assert health["llm_provider"] == "openrouter"
+        assert health["llm_chain"] == "Groq (openai/gpt-oss-120b)"  # only Groq has a key here
 
         # REST routes mounted under app.api_prefix
         assert client.get("/api/journals").status_code == 200

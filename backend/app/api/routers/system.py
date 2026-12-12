@@ -8,15 +8,17 @@ GET /system   app + LLM info, accepted upload formats, and which journal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.api.dependencies import CompilerDep, DocumentsDep, JournalsDep, SettingsDep
+from app.api.dependencies import CompilerDep, ContainerDep, DocumentsDep, JournalsDep, SettingsDep
 from app.formatting import CompilerCapabilities
 
 router = APIRouter(tags=["System"])
 
 
 class LLMInfo(BaseModel):
-    provider: str
+    provider: str  # the main model really in use (the first in its chain that has an API key)
     model: str
+    chain: str = ""  # reasoning model → its backups, e.g. "OpenRouter (…) → Google Gemini (…) → Groq (…)"
+    fast_chain: str = ""  # the fast model for quick edits → its backups
 
 
 class DefaultJournal(BaseModel):
@@ -37,13 +39,16 @@ class SystemInfo(BaseModel):
 
 @router.get("/system", response_model=SystemInfo)
 async def system_info(
-    settings: SettingsDep, journals: JournalsDep, documents: DocumentsDep, compiler: CompilerDep
+    settings: SettingsDep, journals: JournalsDep, documents: DocumentsDep, compiler: CompilerDep,
+    container: ContainerDep,
 ) -> SystemInfo:
+    llm = container.llm_provider
     return SystemInfo(
         name=settings.app.name,
         version=settings.app.version,
         environment=settings.app.environment,
-        llm=LLMInfo(provider=settings.llm.provider, model=settings.llm_model()),
+        llm=LLMInfo(provider=llm.get_provider_name(), model=llm.get_model_name(), chain=llm.describe(),
+                    fast_chain=container.fast_llm_provider.describe()),
         upload_formats=documents.supported_extensions,
         journals=len(journals.list_journals()),
         default_journal=DefaultJournal(

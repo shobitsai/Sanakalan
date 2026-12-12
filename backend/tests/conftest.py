@@ -19,7 +19,7 @@ TEXT_ONLY_VALIDATION = ValidationSettings(
 # Every env var the Settings object can read — cleared so the developer's
 # shell or backend/.env never leaks into a test.
 _SETTINGS_ENV_VARS = [
-    "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+    "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY",
     "DATABASE_URL", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY",
 ]
 

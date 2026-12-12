@@ -263,7 +263,7 @@ export interface SystemInfo {
   name: string;
   version: string;
   environment: string;
-  llm: { provider: string; model: string };
+  llm: { provider: string; model: string; chain?: string; fast_chain?: string };
   upload_formats: string[];
   journals: number;
   default_journal: { journal_id: string; article_type: string };

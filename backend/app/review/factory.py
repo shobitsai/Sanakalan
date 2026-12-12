@@ -1,7 +1,8 @@
 """
 factory.py — The council from configuration (settings.review)
 ================================================================
-Reviewer models whose provider has no API key are skipped; with none left
+Each reviewer is backed up by the other providers (settings.llm.fallbacks);
+reviewers with no key in their chain are skipped; with none left
 (or the council turned off) the workflow records the review as not run.
 """
 
@@ -11,7 +12,7 @@ import logging
 
 from app.config import ReviewerModel, Settings
 from app.llm import AbstractLLMProvider, LLMGenerationConfig
-from app.llm.factory import create_llm_provider
+from app.llm.factory import build_model_chain
 from app.review.council import (
     CouncilMember, CouncilSettings, LLMReviewCouncil, ReviewCouncil, UnavailableReviewCouncil,
 )
@@ -27,12 +28,10 @@ def build_review_council(settings: Settings) -> ReviewCouncil:
                               timeout_seconds=config.timeout_seconds, max_retries=config.max_retries)
 
     def build(spec: ReviewerModel) -> AbstractLLMProvider | None:
-        key = settings.llm_api_key(spec.provider)
-        if not key:
-            logger.warning("Council: %s (%s) skipped — %s_API_KEY is not set",
-                           spec.model, spec.provider, spec.provider.upper())
-            return None
-        return create_llm_provider(spec.provider, api_key=key, model=spec.model, gen=gen)
+        chain = build_model_chain(settings, spec.provider, spec.model, gen)
+        if chain is None:
+            logger.warning("Council: %s (%s) skipped — no API key for it or its backups", spec.model, spec.provider)
+        return chain
 
     reviewers = [CouncilMember(provider, spec.max_paper_chars)
                  for spec in config.reviewers if (provider := build(spec)) is not None]

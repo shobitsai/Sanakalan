@@ -44,7 +44,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BACKEND_DIR / ".env"
 
-LLMProviderName = Literal["groq", "openai", "anthropic", "gemini"]
+LLMProviderName = Literal["groq", "openai", "anthropic", "gemini", "openrouter"]
 
 
 # ════════════════════════════════════════════════════════════
@@ -75,13 +75,36 @@ class ProviderModels(BaseModel):
     openai: str = "gpt-4o-mini"
     anthropic: str = "claude-sonnet-5-5"
     gemini: str = "gemini-3.5-flash"  # 2.5 is no longer offered to new keys
+    openrouter: str = "nvidia/nemotron-3.5-super-vl:free"  # the free Nemotron with tools + structured output
+
+
+class FastModel(BaseModel):
+    """The fast model for quick, small jobs (chat edits, drafting an edit, style rewrites, reading uploads)."""
+
+    provider: LLMProviderName = "gemini"
+    model: str = "gemini-3.5-flash-lite"
+    fallbacks: list[LLMProviderName] = Field(default_factory=lambda: ["openrouter", "groq"])
+    reasoning_effort: Optional[Literal["off", "low", "medium", "high"]] = "off"  # small edits need no thinking
 
 
 class LLMSettings(BaseModel):
-    """LLM provider selection and generation parameters."""
+    """LLM provider selection and generation parameters.
 
-    provider: LLMProviderName = "groq"
+    Two teams: the main (reasoning) model for jobs that need thought — reviews, revision planning,
+    reading guidelines — and `fast` for quick, small edits. Each is backed up by other providers.
+    """
+
+    provider: LLMProviderName = "openrouter"
     models: ProviderModels = Field(default_factory=ProviderModels)
+    # every model in the app is backed up by these providers' default models, in order, when it fails
+    # (quota, rate limit, overload, timeout); providers without an API key are left out
+    fallbacks: list[LLMProviderName] = Field(default_factory=lambda: ["gemini", "groq"])
+    chain_timeout_seconds: int = 90  # in a chain, give up on a model sooner and hand over
+    chain_max_retries: int = 1
+    # how much the reasoning model (Nemotron) may think first: off | low | medium | high. Thinking shares the
+    # output allowance — an empty answer is handed to the next model in the chain.
+    reasoning_effort: Optional[Literal["off", "low", "medium", "high"]] = "medium"
+    fast: FastModel = Field(default_factory=FastModel)
     temperature: float = 0.1
     max_tokens: int = 4096
     request_timeout_seconds: int = 120
@@ -204,14 +227,14 @@ class ReviewSettings(BaseModel):
 
     enabled: bool = True
     reviewers: list[ReviewerModel] = Field(default_factory=lambda: [
+        ReviewerModel(provider="openrouter", model="nvidia/nemotron-3.5-super-vl:free"),
         ReviewerModel(provider="gemini", model="gemini-3.5-flash"),
         ReviewerModel(provider="groq", model="openai/gpt-oss-120b", max_paper_chars=12_000),
         # (qwen/qwen3.8-27b on Groq's free tier allows only 1,000 output tokens a minute — too few for a review)
-        ReviewerModel(provider="groq", model="openai/gpt-oss-20b", max_paper_chars=12_000),
     ])
     # merges the reviews into one report (None: the first reviewer that has a key)
     synthesizer: Optional[ReviewerModel] = Field(
-        default_factory=lambda: ReviewerModel(provider="gemini", model="gemini-3.5-flash-lite"))
+        default_factory=lambda: ReviewerModel(provider="openrouter", model="nvidia/nemotron-3.5-super-vl:free"))
     min_reviewers: int = 2  # fewer answers → the review is recorded as not run
     cross_review: bool = True
     pass_score: float = 3.0  # a criterion passes at this mean score (1-5) or above
@@ -229,7 +252,7 @@ class RevisionSettings(BaseModel):
 
     enabled: bool = True
     # the model that plans and drafts the edits (several long calls: Groq's free tier allows too few tokens a minute)
-    model: ReviewerModel = ReviewerModel(provider="gemini", model="gemini-3.5-flash")
+    model: ReviewerModel = ReviewerModel(provider="openrouter", model="nvidia/nemotron-3.5-super-vl:free")
     max_edits: int = 6  # edits proposed per revision round (most important issues first)
     max_paper_chars: int = 40_000  # paper text the planner reads (longer papers: each paragraph shortened)
     context_chars: int = 30_000  # paper text new paragraphs / sections are written from
@@ -254,7 +277,7 @@ class HumanisationSettings(BaseModel):
     humanisation on; every rewrite is checked (locked tokens, numbers, length, meaning)."""
 
     enabled: bool = True
-    model: ReviewerModel = ReviewerModel(provider="gemini", model="gemini-3.5-flash")
+    model: Optional[ReviewerModel] = None  # None: the fast model (llm.fast) — style rewrites are small edits
     # meaning similarity of original vs rewrite; None = not measured (the other checks still apply)
     embedding: Optional[EmbeddingModel] = EmbeddingModel(provider="gemini", model="models/gemini-embedding-001")
     min_similarity: float = 0.88
@@ -336,6 +359,7 @@ class Settings(BaseSettings):
     openai_api_key: Optional[SecretStr] = None
     anthropic_api_key: Optional[SecretStr] = None
     gemini_api_key: Optional[SecretStr] = None
+    openrouter_api_key: Optional[SecretStr] = None
     database_url: Optional[SecretStr] = None
     minio_access_key: Optional[SecretStr] = None
     minio_secret_key: Optional[SecretStr] = None

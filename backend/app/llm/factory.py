@@ -8,15 +8,21 @@ providers.py and register it in `_PROVIDERS` — nothing else changes.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Optional
+
 from app.config import Settings
 from app.llm.base import AbstractLLMProvider, LLMGenerationConfig
-from app.llm.providers import AnthropicProvider, GeminiProvider, GroqProvider, OpenAIProvider
+from app.llm.providers import (
+    AnthropicProvider, FallbackProvider, GeminiProvider, GroqProvider, OpenAIProvider, OpenRouterProvider,
+)
 
 _PROVIDERS: dict[str, type[AbstractLLMProvider]] = {
     "groq": GroqProvider,
     "openai": OpenAIProvider,
     "anthropic": AnthropicProvider,
     "gemini": GeminiProvider,
+    "openrouter": OpenRouterProvider,
 }
 
 
@@ -36,24 +42,58 @@ def create_llm_provider(
     return provider_cls(api_key=api_key, model=model, gen=gen)
 
 
+def build_model_chain(
+    settings: Settings, provider: str, model: str, gen: LLMGenerationConfig,
+    fallbacks: Optional[list[str]] = None,
+) -> Optional[AbstractLLMProvider]:
+    """The given model, backed up by each provider in `fallbacks` (default `settings.llm.fallbacks`),
+    each with its default model.
+
+    Providers without an API key are left out; None when no provider in the chain has one. In a chain
+    each model gets few retries and a short timeout, so a busy or exhausted model hands over quickly.
+    """
+    wanted = [(provider, model)] + [(name, settings.llm_model(name))
+                                    for name in (settings.llm.fallbacks if fallbacks is None else fallbacks)
+                                    if name != provider]
+    if gen.reasoning_effort is None:
+        gen = replace(gen, reasoning_effort=settings.llm.reasoning_effort)
+    chained = len(wanted) > 1
+    if chained:
+        gen = replace(gen, timeout_seconds=min(gen.timeout_seconds, settings.llm.chain_timeout_seconds),
+                      max_retries=min(gen.max_retries, settings.llm.chain_max_retries))
+    built = [create_llm_provider(name, api_key=key, model=name_model, gen=gen)
+             for name, name_model in wanted if (key := settings.llm_api_key(name))]  # type: ignore[arg-type]
+    if not built:
+        return None
+    return built[0] if len(built) == 1 else FallbackProvider(built)
+
+
 def build_llm_provider(settings: Settings) -> AbstractLLMProvider:
-    """Build the provider selected in `settings.llm.provider`."""
+    """The main model (`settings.llm.provider`) with its backups."""
     provider_name = settings.llm.provider
-    api_key = settings.llm_api_key(provider_name)
-    if not api_key:
+    chain = build_model_chain(settings, provider_name, settings.llm_model(provider_name), LLMGenerationConfig(
+        temperature=settings.llm.temperature,
+        max_tokens=settings.llm.max_tokens,
+        timeout_seconds=settings.llm.request_timeout_seconds,
+        max_retries=settings.llm.max_retries,
+    ))
+    if chain is None:
         raise ValueError(
             f"LLM provider is '{provider_name}' but {provider_name.upper()}_API_KEY "
-            f"is not set. Add it to backend/.env."
+            f"is not set (nor a key for a backup provider). Add it to backend/.env."
         )
+    return chain
 
-    return create_llm_provider(
-        provider_name=provider_name,
-        api_key=api_key,
-        model=settings.llm_model(provider_name),
-        gen=LLMGenerationConfig(
-            temperature=settings.llm.temperature,
-            max_tokens=settings.llm.max_tokens,
-            timeout_seconds=settings.llm.request_timeout_seconds,
-            max_retries=settings.llm.max_retries,
-        ),
-    )
+
+def build_fast_provider(
+    settings: Settings, gen: Optional[LLMGenerationConfig] = None, provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> Optional[AbstractLLMProvider]:
+    """The fast model (`settings.llm.fast`, or the given one) for quick, small jobs, with the fast
+    backups; thinking models in the chain answer without reasoning. None when no key is set."""
+    fast = settings.llm.fast
+    gen = gen or LLMGenerationConfig(temperature=settings.llm.temperature, max_tokens=settings.llm.max_tokens,
+                                     timeout_seconds=settings.llm.request_timeout_seconds,
+                                     max_retries=settings.llm.max_retries)
+    return build_model_chain(settings, provider or fast.provider, model or fast.model,
+                             replace(gen, reasoning_effort=fast.reasoning_effort), fast.fallbacks)

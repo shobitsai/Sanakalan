@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Optional
 
 from langchain_core.language_models.chat_models import BaseChatModel
 
@@ -22,6 +23,9 @@ class LLMGenerationConfig:
     max_tokens: int
     timeout_seconds: int
     max_retries: int
+    # how much a "thinking" model may reason before it answers (off, low, medium, high); None: its default.
+    # Reasoning shares the output allowance — too much of it leaves an empty answer.
+    reasoning_effort: Optional[str] = None
 
 
 class AbstractLLMProvider(ABC):

@@ -9,7 +9,8 @@ from app.config import BACKEND_DIR, Settings
 
 def test_defaults_without_env(make_settings):
     s = make_settings()
-    assert s.llm.provider == "groq"
+    assert s.llm.provider == "openrouter"
+    assert s.llm.fallbacks == ["gemini", "groq"]
     assert s.app.api_prefix == "/api"
     assert s.app.ws_prefix == "/ws"
     assert s.database.backend == "memory"

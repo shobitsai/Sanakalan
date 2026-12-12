@@ -27,7 +27,7 @@ from app.formatting import DocumentConverter, DocumentRenderer, LatexCompiler
 from app.formatting.factory import build_compiler, build_converter, build_renderer
 from app.journals import JournalCatalog
 from app.journals.factory import build_journal_catalog
-from app.llm import AbstractLLMProvider, build_llm_provider
+from app.llm import AbstractLLMProvider, build_fast_provider, build_llm_provider
 from app.requirements.parser import LLMGuidelineParser
 from app.services.workspace import Workspace
 from app.similarity import SimilarityEngine
@@ -52,7 +52,8 @@ class Container:
     settings: Settings
     storage: BaseArtifactStorage
     repository: AppRepository
-    llm_provider: AbstractLLMProvider
+    llm_provider: AbstractLLMProvider  # reasoning jobs
+    fast_llm_provider: AbstractLLMProvider  # quick, small jobs
     journals: JournalCatalog
     documents: DocumentProcessor
     renderer: DocumentRenderer
@@ -70,7 +71,8 @@ class Container:
         """Build every component from configuration and open connections."""
         resources = AsyncExitStack()
         try:
-            llm_provider = build_llm_provider(settings)
+            llm_provider = build_llm_provider(settings)  # reasoning jobs: reading guidelines
+            fast_llm = build_fast_provider(settings) or llm_provider  # quick jobs: uploads, chat edits
             storage = build_storage(settings)
             await storage.prepare([settings.storage.buckets.papers, settings.storage.buckets.outputs])
             repository = build_repository(settings)
@@ -78,13 +80,13 @@ class Container:
             resources.push_async_callback(repository.close)
 
             journals = build_journal_catalog(settings)
-            documents = build_document_processor(settings, llm_provider)
+            documents = build_document_processor(settings, fast_llm)
             renderer, compiler = build_renderer(settings), build_compiler(settings)
             validator = build_validator(settings)
             versions = VersionStore(repository, storage, settings.storage.buckets.papers,
                                     settings.storage.buckets.outputs)
             checkpointer = await build_checkpointer(settings, resources)  # agent and workflow threads
-            agent = build_formatting_agent(settings, checkpointer, llm_provider, journals, renderer, compiler, validator)
+            agent = build_formatting_agent(settings, checkpointer, fast_llm, journals, renderer, compiler, validator)
             converter = build_converter(settings)
             similarity = build_similarity_engine(settings)
             workspace = Workspace.assemble(
@@ -108,12 +110,12 @@ class Container:
             raise
 
         logger.info(
-            "Container ready: storage=%s db=%s llm=%s compiler=%s checkpointer=%s journals=%d",
-            settings.storage.backend, settings.database.backend, llm_provider.describe(),
+            "Container ready: storage=%s db=%s llm=%s fast=%s compiler=%s checkpointer=%s journals=%d",
+            settings.storage.backend, settings.database.backend, llm_provider.describe(), fast_llm.describe(),
             settings.compiler.backend, settings.agent.checkpointer, len(journals.list_journals()),
         )
         return cls(
-            settings=settings, storage=storage, repository=repository, llm_provider=llm_provider,
+            settings=settings, storage=storage, repository=repository, llm_provider=llm_provider, fast_llm_provider=fast_llm,
             journals=journals, documents=documents, renderer=renderer, compiler=compiler,
             converter=converter, validator=validator, similarity=similarity, versions=versions,
             agent=agent, workspace=workspace, _resources=resources,

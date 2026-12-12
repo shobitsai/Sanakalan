@@ -101,7 +101,7 @@ def test_websocket_streams_a_run(client):
 
 def test_system_info_reports_buildable_classes(client):
     info = client.get("/api/system").json()
-    assert info["llm"]["provider"] == "groq" and ".pdf" in info["upload_formats"]
+    assert info["llm"]["provider"] == "Groq" and ".pdf" in info["upload_formats"]
     assert info["default_journal"] == {"journal_id": "generic", "article_type": "research"}
     assert info["compiler"]["classes"]["IEEEtran"] is True and info["compiler"]["classes"]["sn-jnl"] is False
 

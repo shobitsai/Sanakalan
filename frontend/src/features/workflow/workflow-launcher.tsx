@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+import { GuidelinesPanel } from "@/features/workflow/guidelines-panel";
 import type { WorkflowOptions } from "@/types/api";
 
 function Toggle({ checked, onChange, label, hint }: {
@@ -24,14 +26,16 @@ function Toggle({ checked, onChange, label, hint }: {
   );
 }
 
-/** Starts the full workflow (plan → checks → formatting → validation → approval) with its options. */
-export function WorkflowLauncher({ onStart, disabled }: {
+/** Starts the full workflow (requirements → plan → checks → formatting → validation → approval). */
+export function WorkflowLauncher({ sessionId, onStart, disabled }: {
+  sessionId: string;
   onStart: (options: Partial<WorkflowOptions>) => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [autopilot, setAutopilot] = useState(false);
   const [humanisation, setHumanisation] = useState(false);
+  const [instructions, setInstructions] = useState("");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -39,23 +43,36 @@ export function WorkflowLauncher({ onStart, disabled }: {
         <Workflow />
         <span className="hidden text-foreground sm:inline">Workflow</span>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80">
+      <PopoverContent align="start" side="top" className="max-h-[85vh] w-96 overflow-y-auto">
         <div className="px-1.5 pt-1">
           <p className="text-sm font-medium">Run the full workflow</p>
           <p className="text-xs text-muted-foreground">
-            Plan, plagiarism check, formatting, final validation — then you approve the final version.
+            Requirements, plan, plagiarism check, formatting, final validation — then you approve the final version.
           </p>
         </div>
         <Toggle checked={autopilot} onChange={setAutopilot} label="Autopilot"
-                hint="Accept recommended plan decisions for me. Plagiarism findings and the final approval always ask." />
+                hint="Accept routine decisions for me. Rule conflicts, plagiarism findings and the final approval always ask." />
         <Toggle checked={humanisation} onChange={setHumanisation} label="Humanisation pass"
                 hint="Opt-in readability pass (arrives in Phase 6 — skipped for now)." />
+        <div className="space-y-1.5 px-1.5">
+          <label htmlFor="workflow-requirements" className="block text-sm">Your requirements</label>
+          <Textarea
+            id="workflow-requirements"
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+            placeholder="Optional, e.g. “at most 12 pages, abstract under 200 words”"
+            rows={2}
+            maxLength={4000}
+            className="max-h-32 text-xs md:text-xs"
+          />
+        </div>
+        <GuidelinesPanel sessionId={sessionId} />
         <Button
           size="sm"
           className="gap-1.5"
           onClick={() => {
             setOpen(false);
-            onStart({ autopilot, humanisation });
+            onStart({ autopilot, humanisation, instructions: instructions.trim() });
           }}
         >
           <Play className="size-3.5" /> Start workflow

@@ -201,6 +201,8 @@ export interface WorkflowOptions {
   autopilot: boolean;
   humanisation: boolean;
   max_revision_rounds: number;
+  /** The author's own requirements, e.g. "at most 12 pages". */
+  instructions: string;
 }
 
 export interface WorkflowRun {
@@ -270,4 +272,50 @@ export interface SystemInfo {
     classes: Record<string, boolean>;
     error: string | null;
   };
+}
+
+// ── requirements (Phase 3) ─────────────────────────────────────
+
+/** A rule found in a guideline (or the author's requirements), with the sentence it comes from. */
+export interface SourcedRule {
+  setting: string;
+  value: string | number | boolean | null;
+  quote: string;
+  origin: "guideline" | "user";
+  source: string;
+  source_id: string | null;
+}
+
+export interface Guideline {
+  id: string;
+  kind: "text" | "url" | "pdf";
+  label: string;
+  chars: number;
+  excerpt: string;
+  rules: SourcedRule[];
+  notes: string[];
+  created_at: string;
+}
+
+export interface Resolution {
+  key: string;
+  choice: string;
+  summary: string;
+  fingerprint: string;
+}
+
+/** What one workflow run agreed to follow (v1, v2, … per paper). */
+export interface RequirementSet {
+  id: string;
+  session_id: string;
+  run_id: string | null;
+  number: number;
+  journal_id: string;
+  article_type: string;
+  overrides: Record<string, unknown>;
+  rules: SourcedRule[];
+  resolutions: Resolution[];
+  sources: string[];
+  summary: string;
+  created_at: string;
 }

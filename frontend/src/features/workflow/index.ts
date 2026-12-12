@@ -1,3 +1,4 @@
 export { DecisionCard } from "@/features/workflow/decision-card";
 export { WorkflowLauncher } from "@/features/workflow/workflow-launcher";
 export { WorkflowTimeline } from "@/features/workflow/workflow-timeline";
+export { GuidelinesPanel } from "@/features/workflow/guidelines-panel";

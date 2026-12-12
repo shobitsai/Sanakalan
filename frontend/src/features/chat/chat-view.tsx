@@ -128,7 +128,7 @@ export function ChatView({ sessionId }: { sessionId: string }) {
           toolbar={
             <>
               <JournalPicker value={journal} onChange={changeJournal} disabled={busy} />
-              {hasPaper && <WorkflowLauncher onStart={startWorkflow} disabled={busy || awaiting} />}
+              {hasPaper && <WorkflowLauncher sessionId={sessionId} onStart={startWorkflow} disabled={busy || awaiting} />}
             </>
           }
         />

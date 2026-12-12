@@ -8,11 +8,13 @@ import type {
   Answers,
   ChatMessage,
   Decision,
+  Guideline,
   LedgerEntry,
   DocumentVersion,
   JournalSummary,
   Question,
   RecompileResponse,
+  RequirementSet,
   Session,
   SystemInfo,
   ValidationReport,
@@ -75,6 +77,21 @@ export const workflowApi = {
     http.post<WorkflowRun>(`/sessions/${sessionId}/decisions`, { answers }),
   ledger: (sessionId: string, versionId: string) =>
     http.get<LedgerEntry[]>(`/sessions/${sessionId}/versions/${versionId}/ledger`),
+};
+
+export const requirementsApi = {
+  guidelines: (sessionId: string) => http.get<Guideline[]>(`/sessions/${sessionId}/guidelines`),
+  addText: (sessionId: string, text: string, label?: string) =>
+    http.post<Guideline>(`/sessions/${sessionId}/guidelines`, { text, label }),
+  addUrl: (sessionId: string, url: string) => http.post<Guideline>(`/sessions/${sessionId}/guidelines`, { url }),
+  addFile: (sessionId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return http.postForm<Guideline>(`/sessions/${sessionId}/guidelines/file`, form);
+  },
+  remove: (sessionId: string, guidelineId: string) =>
+    http.delete(`/sessions/${sessionId}/guidelines/${guidelineId}`),
+  sets: (sessionId: string) => http.get<RequirementSet[]>(`/sessions/${sessionId}/requirements`),
 };
 
 export const versionsApi = {

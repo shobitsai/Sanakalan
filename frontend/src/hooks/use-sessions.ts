@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import useSWR, { mutate } from "swr";
 
 import { appConfig } from "@/config/app.config";
-import { sessionsApi, versionsApi, workflowApi } from "@/lib/api";
+import { requirementsApi, sessionsApi, versionsApi, workflowApi } from "@/lib/api";
 import { keys } from "@/hooks/keys";
 
 export function useSessions() {
@@ -49,6 +49,13 @@ export function useWorkflow(sessionId: string) {
   return { run: run.data ?? null, pending: decisions.data ?? [] };
 }
 
+/** The paper's journal guidelines (read when added) and the requirement sets runs approved. */
+export function useRequirements(sessionId: string) {
+  const guidelines = useSWR(keys.guidelines(sessionId), () => requirementsApi.guidelines(sessionId));
+  const sets = useSWR(keys.requirements(sessionId), () => requirementsApi.sets(sessionId));
+  return { guidelines: guidelines.data ?? [], sets: sets.data ?? [], refresh: () => guidelines.mutate() };
+}
+
 /** Re-fetch every view of a session (after a run step, an upload, a recompile …). */
 export async function refreshSession(sessionId: string): Promise<void> {
   await Promise.all([
@@ -58,6 +65,7 @@ export async function refreshSession(sessionId: string): Promise<void> {
     mutate(keys.questions(sessionId)),
     mutate(keys.workflow(sessionId)),
     mutate(keys.decisions(sessionId)),
+    mutate(keys.requirements(sessionId)),
     mutate(keys.sessions),
   ]);
 }

@@ -52,9 +52,9 @@ export function WorkflowLauncher({ sessionId, onStart, disabled }: {
           </p>
         </div>
         <Toggle checked={autopilot} onChange={setAutopilot} label="Autopilot"
-                hint="Accept routine decisions for me. Rule conflicts, plagiarism findings and the final approval always ask." />
+                hint="Accept routine decisions for me. Rule conflicts, plagiarism findings, every change to your wording and the final approval always ask." />
         <Toggle checked={humanisation} onChange={setHumanisation} label="Humanisation pass"
-                hint="Opt-in readability pass (arrives in Phase 6 — skipped for now)." />
+                hint="Clearer wording for your prose paragraphs — citations, numbers and LaTeX are locked and checked, and you accept or reject each section. Not for evading AI detectors; many journals ask you to disclose AI-assisted editing." />
         <div className="space-y-1.5 px-1.5">
           <label htmlFor="workflow-requirements" className="block text-sm">Your requirements</label>
           <Textarea

@@ -244,6 +244,33 @@ class RevisionSettings(BaseModel):
     revert_drop: float = 0.25
 
 
+class EmbeddingModel(BaseModel):
+    provider: Literal["gemini", "openai"]
+    model: str
+
+
+class HumanisationSettings(BaseModel):
+    """The opt-in readability pass (Phase 6). Runs only when a workflow is started with
+    humanisation on; every rewrite is checked (locked tokens, numbers, length, meaning)."""
+
+    enabled: bool = True
+    model: ReviewerModel = ReviewerModel(provider="gemini", model="gemini-3.5-flash")
+    # meaning similarity of original vs rewrite; None = not measured (the other checks still apply)
+    embedding: Optional[EmbeddingModel] = EmbeddingModel(provider="gemini", model="models/gemini-embedding-001")
+    min_similarity: float = 0.88
+    min_words: int = 25  # shorter paragraphs are left alone
+    max_paragraphs: int = 40  # per run (cost bound)
+    max_attempts: int = 2  # per paragraph, then the original is kept
+    length_low: float = 0.6  # rewrite length / original length
+    length_high: float = 1.3
+    min_change: float = 0.05  # rewrites changing fewer words are not offered
+    ease_tolerance: float = 2.0  # max drop in reading ease (Flesch) a rewrite may cause
+    temperature: float = 0.4
+    max_tokens: int = 8192
+    timeout_seconds: int = 180
+    max_retries: int = 3
+
+
 class SimilaritySettings(BaseModel):
     """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
 
@@ -330,6 +357,7 @@ class Settings(BaseSettings):
     requirements: RequirementsSettings = Field(default_factory=RequirementsSettings)
     review: ReviewSettings = Field(default_factory=ReviewSettings)
     revision: RevisionSettings = Field(default_factory=RevisionSettings)
+    humanisation: HumanisationSettings = Field(default_factory=HumanisationSettings)
 
     # ── Convenience accessors ─────────────────────────────────
 

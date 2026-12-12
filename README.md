@@ -54,10 +54,10 @@ sankalan/
 │
 ├── backend/                           ✅ from FormatingAgent/backend (with git history) — core API + workflow
 │   ├── pyproject.toml  uv.lock        ✅ dependencies, locked (requirements.txt is generated from uv.lock for Docker)
-│   ├── alembic.ini  alembic/          ✅ database migrations (0001_baseline = the original schema · 0002_workflow)
+│   ├── alembic.ini  alembic/          ✅ database migrations (0001_baseline = the original schema · 0002_workflow · 0003_requirements)
 │   ├── app/
 │   │   ├── main.py config.py container.py        ✅
-│   │   ├── api/routers/               ✅ incl. workflow.py (runs, decisions, ledger) (+ auth, reports 🚧)
+│   │   ├── api/routers/               ✅ incl. workflow.py (runs, decisions, ledger), requirements.py (guidelines) (+ auth, reports 🚧)
 │   │   ├── agent/                     ✅ Formatting Agent (LangGraph) — run by the workflow's formatting stage
 │   │   ├── documents/ formatting/ journals/ versions/ storage/ llm/ services/   ✅
 │   │   ├── validation/                ✅ formatting checks + ledger.py (which check family passed for which version)
@@ -68,7 +68,8 @@ sankalan/
 │   │   ├── messaging/                 🚧 Phase 2 — MessageBus port + in-process adapter (RabbitMQ adapter later)
 │   │   ├── decisions/                 ✅ Phase 2 — generic human-in-the-loop decisions + audit trail
 │   │   ├── context/  knowledge/       🚧 Phase 2 — context builder, chunking + pgvector retrieval
-│   │   ├── requirements/              🚧 Phase 3 — guideline parser + conflict detector
+│   │   ├── requirements/              ✅ Phase 3 — settings.py (rule allow-list), parser.py (LLM + grounding),
+│   │   │                                 sources.py (URL/PDF), conflicts.py (rule × rule, rule × paper)
 │   │   ├── review/                    🚧 Phase 4 — LLM Council (rubric, reviewers, cross-review, synthesis)
 │   │   ├── revision/                  🚧 Phase 5 — planner, applier, accept/revert rule
 │   │   ├── citations/                 🚧 Phase 5 — title → Semantic Scholar → BibTeX

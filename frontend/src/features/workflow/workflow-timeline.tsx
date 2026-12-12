@@ -14,8 +14,12 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { VersionChip } from "@/features/chat/version-chip";
+import { CouncilReportButton } from "@/features/workflow/council-report";
+import { useReviews } from "@/hooks/use-sessions";
 import { cn } from "@/lib/utils";
-import type { DocumentVersion, StageRecord, StageStatus, WorkflowRun, WorkflowStatus } from "@/types/api";
+import type {
+  DocumentVersion, ReviewSummary, StageRecord, StageStatus, WorkflowRun, WorkflowStatus,
+} from "@/types/api";
 
 const STAGE_ICON: Record<StageStatus, { icon: typeof CircleCheck; className: string }> = {
   pending: { icon: CircleDashed, className: "text-muted-foreground/60" },
@@ -34,7 +38,19 @@ const RUN_LABEL: Record<WorkflowStatus, string> = {
   failed: "failed",
 };
 
-function StageRow({ stage, versions }: { stage: StageRecord; versions: DocumentVersion[] }) {
+// the stages the LLM Council reviews in, and which of the run's reports each one shows
+const COUNCIL_STAGES: Record<string, (reviews: ReviewSummary[]) => ReviewSummary | undefined> = {
+  baseline: (reviews) => reviews.at(-1),  // the run's first report (reviews are newest first)
+  final_validation: (reviews) => (reviews.length > 1 ? reviews[0] : undefined),  // a second one, if the text changed
+};
+
+function StageRow({ stage, versions, sessionId, reviews }: {
+  stage: StageRecord;
+  versions: DocumentVersion[];
+  sessionId: string;
+  reviews: ReviewSummary[];
+}) {
+  const review = stage.status !== "pending" ? COUNCIL_STAGES[stage.name]?.(reviews) : undefined;
   const { icon: Icon, className } = STAGE_ICON[stage.status];
   const quiet = stage.status === "pending" || stage.status === "skipped";
   return (
@@ -49,7 +65,12 @@ function StageRow({ stage, versions }: { stage: StageRecord; versions: DocumentV
           {stage.runs > 1 && <span className="font-mono text-[10px] text-muted-foreground">×{stage.runs}</span>}
         </p>
         {stage.summary && <p className="text-xs text-muted-foreground">{stage.summary}</p>}
-        {stage.version_id && <VersionChip versionId={stage.version_id} versions={versions} />}
+        {(stage.version_id || review) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {stage.version_id && <VersionChip versionId={stage.version_id} versions={versions} />}
+            {review && <CouncilReportButton sessionId={sessionId} review={review} versions={versions} />}
+          </div>
+        )}
       </div>
     </li>
   );
@@ -65,6 +86,7 @@ export function WorkflowTimeline({ run, versions, onStop, stopping }: {
   onStop: () => void;
   stopping?: boolean;
 }) {
+  const reviews = useReviews(run.session_id).filter((r) => r.run_id === run.id);
   const active = run.status === "running" || run.status === "awaiting_input";
   const done = run.stages.filter((s) => s.status === "completed" || s.status === "skipped").length;
   return (
@@ -92,7 +114,9 @@ export function WorkflowTimeline({ run, versions, onStop, stopping }: {
         )}
       </summary>
       <ol className="space-y-3 border-t px-4 py-3">
-        {run.stages.map((stage) => <StageRow key={stage.name} stage={stage} versions={versions} />)}
+        {run.stages.map((stage) => (
+          <StageRow key={stage.name} stage={stage} versions={versions} sessionId={run.session_id} reviews={reviews} />
+        ))}
       </ol>
       {run.outcome && !active && <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{run.outcome}</p>}
     </details>

@@ -319,3 +319,90 @@ export interface RequirementSet {
   summary: string;
   created_at: string;
 }
+
+// ── LLM Council (Phase 4) ─────────────────────────────────────
+
+export type IssueSeverity = "major" | "minor";
+
+export interface ReviewSummary {
+  id: string;
+  version_id: string;
+  run_id: string | null;
+  available: boolean;
+  overall: number | null;
+  passed: boolean | null;
+  headline: string;
+  failed_criteria: string[];
+  major_issues: number;
+  issues: number;
+  reviewers: number;
+  created_at: string;
+}
+
+export interface ReviewerInfo {
+  letter: string;
+  model: string;
+  status: "ok" | "no_cross_review" | "failed";
+  confidence: number | null;
+  note: string;
+}
+
+export interface CriterionResult {
+  id: string;
+  name: string;
+  assessed_by: "council" | "formatting checks";
+  score: number | null;
+  scores: Record<string, number>;
+  initial_scores: Record<string, number>;
+  spread: number | null;
+  passed: boolean | null;
+  rationales: Record<string, string>;
+  note: string;
+}
+
+export interface CouncilIssue {
+  id: string;
+  severity: IssueSeverity;
+  criterion: string;
+  section: string;
+  problem: string;
+  suggestion: string;
+  evidence: string;
+  evidence_found: boolean;
+  raised_by: string[];
+  confirmed_by: string[];
+  rejected_by: string[];
+  sources: string[];
+}
+
+export interface Disagreement {
+  criterion: string;
+  name: string;
+  scores: Record<string, number>;
+  explanation: string;
+}
+
+/** One LLM Council review of a paper version. */
+export interface ReviewReport {
+  id: string;
+  session_id: string;
+  version_id: string;
+  run_id: string | null;
+  rubric_version: string;
+  available: boolean;
+  overall: number | null;
+  passed: boolean | null;
+  pass_score: number;
+  summary: string;
+  criteria: CriterionResult[];
+  strengths: string[];
+  issues: CouncilIssue[];
+  dismissed_issues: number;
+  suggestions: string[];
+  disagreements: Disagreement[];
+  reviewers: ReviewerInfo[];
+  synthesized_by: string;
+  limitations: string[];
+  usage: { input_tokens: number; output_tokens: number };
+  created_at: string;
+}

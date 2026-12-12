@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import useSWR, { mutate } from "swr";
 
 import { appConfig } from "@/config/app.config";
-import { requirementsApi, sessionsApi, versionsApi, workflowApi } from "@/lib/api";
+import { requirementsApi, reviewsApi, sessionsApi, versionsApi, workflowApi } from "@/lib/api";
 import { keys } from "@/hooks/keys";
 
 export function useSessions() {
@@ -56,6 +56,19 @@ export function useRequirements(sessionId: string) {
   return { guidelines: guidelines.data ?? [], sets: sets.data ?? [], refresh: () => guidelines.mutate() };
 }
 
+/** The paper's LLM Council reports (summaries, newest first). */
+export function useReviews(sessionId: string) {
+  const { data } = useSWR(keys.reviews(sessionId), () => reviewsApi.list(sessionId));
+  return data ?? [];
+}
+
+/** One full council report, loaded when `reviewId` is set. */
+export function useReview(sessionId: string, reviewId: string | null) {
+  const { data, error, isLoading } = useSWR(reviewId ? keys.review(sessionId, reviewId) : null,
+    () => reviewsApi.get(sessionId, reviewId as string));
+  return { report: data, error, isLoading };
+}
+
 /** Re-fetch every view of a session (after a run step, an upload, a recompile …). */
 export async function refreshSession(sessionId: string): Promise<void> {
   await Promise.all([
@@ -66,6 +79,7 @@ export async function refreshSession(sessionId: string): Promise<void> {
     mutate(keys.workflow(sessionId)),
     mutate(keys.decisions(sessionId)),
     mutate(keys.requirements(sessionId)),
+    mutate(keys.reviews(sessionId)),
     mutate(keys.sessions),
   ]);
 }

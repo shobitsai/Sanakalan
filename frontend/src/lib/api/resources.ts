@@ -22,6 +22,8 @@ import type {
   WorkflowOptions,
   WorkflowRun,
   WorkspaceEvent,
+  ReviewReport,
+  ReviewSummary,
 } from "@/types/api";
 
 export const systemApi = {
@@ -92,6 +94,11 @@ export const requirementsApi = {
   remove: (sessionId: string, guidelineId: string) =>
     http.delete(`/sessions/${sessionId}/guidelines/${guidelineId}`),
   sets: (sessionId: string) => http.get<RequirementSet[]>(`/sessions/${sessionId}/requirements`),
+};
+
+export const reviewsApi = {
+  list: (sessionId: string) => http.get<ReviewSummary[]>(`/sessions/${sessionId}/reviews`),
+  get: (sessionId: string, reviewId: string) => http.get<ReviewReport>(`/sessions/${sessionId}/reviews/${reviewId}`),
 };
 
 export const versionsApi = {

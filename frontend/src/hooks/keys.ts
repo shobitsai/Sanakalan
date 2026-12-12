@@ -12,6 +12,8 @@ export const keys = {
   decisions: (id: string) => ["decisions", id] as const,
   guidelines: (id: string) => ["guidelines", id] as const,
   requirements: (id: string) => ["requirements", id] as const,
+  reviews: (id: string) => ["reviews", id] as const,
+  review: (sessionId: string, reviewId: string) => ["review", sessionId, reviewId] as const,
   report: (sessionId: string, versionId: string) => ["report", sessionId, versionId] as const,
   tex: (sessionId: string, versionId: string) => ["tex", sessionId, versionId] as const,
 };

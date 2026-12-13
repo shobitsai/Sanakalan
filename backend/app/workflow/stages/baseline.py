@@ -43,7 +43,10 @@ def similarity_result(session_id: str, version_id: str, report: SimilarityReport
         summary=summary, details={"engine": report.engine, "similarity_index": index, "findings": len(report.findings),
                                   "plagiarism_percent": report.plagiarism_percent,
                                   # what final validation needs to know which findings are still open later
-                                  "flagged": [{"id": f.id, "part": f.part, "text": f.text} for f in report.flagged]},
+                                  # (and the source, so a re-check can compare a rewritten passage with it directly)
+                                  "flagged": [{"id": f.id, "part": f.part, "text": f.text, "source_title": f.source_title,
+                                               "source_url": f.source_url, "source_text": f.source_text[:2000]}
+                                              for f in report.flagged]},
     )
 
 

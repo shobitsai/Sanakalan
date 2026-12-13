@@ -5,6 +5,7 @@ import pytest
 from app.documents.models import Manuscript, Section
 from app.similarity.checker import PlagiarismCheckerEngine
 from app.similarity.factory import build_similarity_engine
+from app.similarity.models import FlaggedSource
 from plagiarism.models import Evidence, FinalReport, MatchResult
 
 COPIED = "We explicitly reformulate the layers as learning residual functions with reference to the layer inputs."
@@ -92,3 +93,26 @@ async def test_a_failure_is_recorded_as_not_run_and_never_stops_the_workflow():
 @pytest.mark.parametrize(("backend", "engine"), [("none", "none"), ("checker", "plagiarism-checker")])
 def test_chosen_in_settings(make_settings, backend, engine):
     assert build_similarity_engine(make_settings(SIMILARITY__BACKEND=backend)).name == engine
+
+
+async def test_changed_parts_are_compared_directly_with_sources_flagged_before():
+    seen = []
+
+    def aligner(texts, source_text, semantic_min=None):
+        seen.append((texts, source_text, semantic_min))
+        if semantic_min is None:  # the source's full text: nothing more there
+            return []
+        # against the flagged passage itself, a reworded copy at 0.8 counts (below the open-search bar of 0.87)
+        return [pair(REWORDED, 0.1, 0.80, "their sentence"), pair(OWN, 0.0, 0.3)]
+
+    engine = PlagiarismCheckerEngine(FakeAnalyze(), aligner=aligner, fetcher=lambda title, url: "Their full text.")
+    sources = [FlaggedSource(title="Deep Residual Learning", url="https://example.org/resnet", text="Their passage."),
+               FlaggedSource(title="Deep Residual Learning", url="https://example.org/resnet", text="Another one.")]
+    [finding] = await engine.compare(PAPER, "v3", ["abstract"], sources)
+
+    assert (finding.part, finding.method, finding.text, finding.source_title) == (
+        "the abstract", "paraphrase", REWORDED, "Deep Residual Learning")
+    # per source: its flagged passages (lower bar), then its full text (usual bar) — the changed parts only
+    assert seen == [([PAPER.abstract], "Their passage.\nAnother one.", 0.70),
+                    ([PAPER.abstract], "Their full text.", None)]
+    assert await engine.compare(PAPER, "v3", ["abstract"], []) == []

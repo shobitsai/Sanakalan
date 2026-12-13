@@ -28,6 +28,14 @@ class SimilarityFinding(BaseModel):
     label: Optional[MatchLabel] = None
 
 
+class FlaggedSource(BaseModel):
+    """A source a passage was flagged against earlier: what a re-check compares a rewritten passage with."""
+
+    title: str
+    url: Optional[str] = None
+    text: str = Field(default="", description="The source's matching passage(s)")
+
+
 class SimilarityReport(BaseModel):
     engine: str
     available: bool = Field(description="False when no engine is configured — the check did not run")

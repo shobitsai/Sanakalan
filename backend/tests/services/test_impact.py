@@ -6,7 +6,7 @@ from app.humanisation import NoMeaningCheck, StyleHumaniser, StyleRules
 from app.humanisation.rewriter import StyleRewriter
 from app.llm.structured import Usage
 from app.review import CouncilSettings, LLMReviewCouncil, content_hash
-from app.similarity.models import SimilarityReport
+from app.similarity.models import SimilarityFinding, SimilarityReport
 from app.similarity.ports import SimilarityEngine
 from app.validation import CheckFamily, LedgerStatus
 from app.workflow.impact import impact
@@ -133,3 +133,50 @@ def test_the_review_fingerprint_ignores_layout_only_settings(catalog):
     shorter = requirements.model_copy(update={"limits": requirements.limits.model_copy(update={"max_words": 1234})})
     assert content_hash(paper, shorter) != content_hash(paper, requirements)
     assert content_hash(_paper(abstract="Edited."), requirements) != content_hash(paper, requirements)
+
+
+class SearchMissesTheRewordedCopy(SimilarityEngine):
+    """Baseline: the copied sentence is found by searching. After it is reworded, searching finds nothing —
+    only comparing with the source flagged before still matches it."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.compared: list = []
+
+    async def check(self, manuscript, version_id, only_parts=None):
+        if only_parts is not None:
+            return SimilarityReport(engine=self.name, available=True, findings=[])
+        return SimilarityReport(engine=self.name, available=True, findings=[SimilarityFinding(
+            id="f1", part="the abstract", text="We cache video at the network edge.", source_title="Edge Survey",
+            source_url="https://example.org/survey", source_text="Video is cached at the network edge.",
+            score=0.95, method="exact", label="uncited")])
+
+    async def compare(self, manuscript, version_id, only_parts, sources):
+        self.compared.append((only_parts, [(s.title, s.url, s.text) for s in sources]))
+        return [SimilarityFinding(id="f2", part="the abstract", text="We cache video at the edge.",
+                                  source_title="Edge Survey", score=0.9, method="paraphrase", label="uncited")]
+
+
+async def test_a_reworded_copy_is_compared_with_the_source_it_was_flagged_against(make_workspace):
+    engine = SearchMissesTheRewordedCopy()
+    humaniser = StyleHumaniser(AbstractRewriter(), NoMeaningCheck(), StyleRules(length_low=0.5))
+    ws = make_workspace(similarity=engine, humaniser=humaniser)
+    session = await ws.sessions.create(journal_id="generic")
+    await ws.intake.add_text(session.id, PAPER)
+
+    await ws.workflow.start(session.id, humanisation=True)
+    await ws.workflow.wait(session.id)
+    while pending := [d for d in await ws.workflow.decisions(session.id, pending_only=True)
+                      if d.key not in ("approval.final", "final.escalate")]:
+        await ws.workflow.decide(session.id, {d.id: "approve" if d.key.startswith("plan") else
+                                              "rewrite" if d.key.startswith("finding:") else "accept" for d in pending})
+        await ws.workflow.wait(session.id)
+    run = await ws.workflow.latest(session.id)
+
+    # the sentence was only reworded (here by the style pass): searching again misses it, the direct comparison doesn't
+    assert engine.compared == [(["abstract"], [("Edge Survey", "https://example.org/survey",
+                                                "Video is cached at the network edge.")])]
+    similarity = await _result(ws, session.id, run.stage("formatting").version_id, CheckFamily.SIMILARITY)
+    assert similarity.status == LedgerStatus.FAILED
+    assert [f["text"] for f in similarity.details["flagged"]] == ["We cache video at the edge."]

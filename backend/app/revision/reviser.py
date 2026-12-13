@@ -252,14 +252,20 @@ class Reviser(RevisionAgent):
         return proposal
 
     async def _rewrite_finding(self, m: Manuscript, finding: SimilarityFinding, ref: PartRef) -> ProposedEdit:
+        # Rewording someone else's sentence is still plagiarism: the passage is either removed (it only restates
+        # the source) or written afresh from this paper's own work — never paraphrased.
         op = ContentOperation(op="rewrite", part=ref.part, paragraph=ref.paragraph, instruction=(
-            f"Reword this passage, which is {finding.score:.0%} similar to “{finding.source_title}”: "
-            f"“{finding.text}”. Keep its meaning, every number, term and citation; change the wording and sentence "
-            "structure substantially. Leave the rest of the paragraph as it is."))
+            f"This passage is {finding.score:.0%} similar to “{finding.source_title}” — its wording or idea comes "
+            f"from that source: “{finding.text}”. Do NOT restate it in other words: a paraphrase is still "
+            "plagiarism. If the passage only repeats the source and says nothing about this paper's own work, "
+            "delete it and keep the paragraph reading smoothly. If it describes this paper's own work, write it "
+            "afresh, stating only what this paper does, from the facts already in this paragraph. Leave the rest "
+            "of the paragraph exactly as it is, with every number, term and citation."))
         _, drafted = await self._editor.apply(m, op)
         return _proposed("", "plagiarism", [finding.id], [f"{finding.part}: {finding.score:.0%} similar to "
                                                           f"“{finding.source_title}” — your choice: rewrite"],
-                         op, drafted, "Rewording the passage in your own words, as you chose.")
+                         op, drafted, "Removes the borrowed passage, or rewrites it from this paper's own work — "
+                                      "without paraphrasing the source — as you chose.")
 
     async def _cite_finding(self, m: Manuscript, finding: SimilarityFinding, ref: PartRef) -> ProposedEdit:
         found = await self._citations.find(finding.source_title, finding.source_url)

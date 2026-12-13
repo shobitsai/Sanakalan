@@ -26,6 +26,7 @@ back through formatting from the text before the revision).
 
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from app.db.models import DocumentVersion
@@ -33,7 +34,7 @@ from app.documents import Manuscript
 from app.decisions import DecisionAnswers, DecisionOption, DecisionRequest
 from app.formatting import LatexCompiler
 from app.journals import JournalCatalog
-from app.similarity import SimilarityEngine
+from app.similarity import FlaggedSource, SimilarityEngine
 from app.validation import (
     CheckFamily,
     FormattingValidator,
@@ -53,6 +54,7 @@ from app.workflow.state import STOP, WorkflowState, approved_overrides, options_
 
 KEY = "final.escalate"
 ACCEPT, STOP_OPTION, REVERT = "accept", "stop", "revert"
+logger = logging.getLogger(__name__)
 _LABEL = {LedgerStatus.PASSED: "passed", LedgerStatus.FAILED: "failed", LedgerStatus.SKIPPED: "not run"}
 # how each check family is named in summaries (the keys stay the ledger's family names)
 _NAME = {"formatting": "Formatting", "similarity": "Plagiarism", "review": "Council review"}
@@ -221,6 +223,8 @@ class FinalValidationStage(Stage):
         ctx.status(f"Plagiarism: re-checking only what changed since V{checked_version.number} "
                    f"({change.describe()})...")
         report = await self._similarity.check(manuscript, version.id, list(change.wording))
+        report = await self._compare_with_flagged_sources(report, manuscript, version, change.wording, checked,
+                                                          decisions)
         partial = similarity_result(ctx.session_id, version.id, report)
         if not report.available:
             return await self._ledger.add_result(partial.model_copy(update={"details": {**partial.details, **base}}))
@@ -232,6 +236,29 @@ class FinalValidationStage(Stage):
         return await self._ledger.add_result(partial.model_copy(update={
             "status": status, "summary": summary,
             "details": {**partial.details, **base, "checked_parts": list(change.wording), "flagged": flagged}}))
+
+    async def _compare_with_flagged_sources(self, report, manuscript, version, wording, checked, decisions):
+        """Searching again may not find the source of a reworded copy: compare the changed parts directly with
+        every source flagged at the last check (except passages the author chose to keep)."""
+        sources = [FlaggedSource(title=f["source_title"], url=f.get("source_url"), text=f.get("source_text", ""))
+                   for f in checked.details.get("flagged", [])
+                   if f.get("source_title") and decisions.get(f["id"]) != RETAIN]
+        if not sources:
+            return report
+        try:
+            direct = await self._similarity.compare(manuscript, version.id, list(wording), sources)
+        except Exception as exc:  # noqa: BLE001 — the search result still stands; say what was not done
+            logger.warning("Re-check against the earlier sources failed: %s", exc)
+            return report.model_copy(update={"limitations": [
+                *report.limitations, f"Could not compare the changes with the earlier sources ({exc})."]})
+        known = {f.text for f in report.findings}
+        added = [f for f in direct if f.text not in known]
+        if not added:
+            return report
+        if not report.available:  # the search failed, but the direct comparison found something
+            return report.model_copy(update={"available": True, "findings": added, "limitations": [
+                *report.limitations, "Only compared with the sources flagged before."]})
+        return report.model_copy(update={"findings": [*report.findings, *added]})
 
     async def _last_checked(
         self, version: DocumentVersion, family: CheckFamily

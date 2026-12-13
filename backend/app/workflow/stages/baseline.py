@@ -36,13 +36,40 @@ def similarity_result(session_id: str, version_id: str, report: SimilarityReport
         status, summary = LedgerStatus.FAILED, f"{len(report.flagged)} passage(s) need a decision."
     else:
         status, summary = LedgerStatus.PASSED, "No passage needs attention."
+    summary = " ".join(x for x in (summary, _estimate(report), report.summary) if x)
     index = report.similarity_index
     return ValidationResult(
         session_id=session_id, version_id=version_id, check_family=CheckFamily.SIMILARITY, status=status,
         summary=summary, details={"engine": report.engine, "similarity_index": index, "findings": len(report.findings),
+                                  "plagiarism_percent": report.plagiarism_percent,
                                   # what final validation needs to know which findings are still open later
                                   "flagged": [{"id": f.id, "part": f.part, "text": f.text} for f in report.flagged]},
     )
+
+
+def _estimate(report: SimilarityReport) -> str:
+    return f"Plagiarism estimate {report.plagiarism_percent:g}%." if report.plagiarism_percent is not None else ""
+
+
+def _plagiarism_line(report: SimilarityReport) -> str:
+    """'Plagiarism: 1 passage flagged — needs your decision (estimate 1.5%)' — the baseline's plagiarism half."""
+    if not report.available:
+        return "Plagiarism: not run — " + (" ".join(report.limitations) or "no engine is configured.")
+    n = len(report.flagged)
+    found = (f"{n} passage{'s' if n != 1 else ''} flagged — needs your decision" if n else "nothing flagged")
+    estimate = f" (estimate {report.plagiarism_percent:g}%)" if report.plagiarism_percent is not None else ""
+    return f"Plagiarism: {found}{estimate}"
+
+
+def council_line(headline: str) -> str:
+    """'Council review: 3.3/5 — …' — the baseline's review half (headline: 'Council score 3.3/5 — …')."""
+    if headline.startswith("Council score "):
+        return "Council review: " + headline.removeprefix("Council score ")
+    return "Council review: " + (headline[:1].lower() + headline[1:] if headline else "not run.")
+
+
+def baseline_summary(plagiarism: str, review_headline: str) -> str:
+    return f"{plagiarism} · {council_line(review_headline)}"
 
 
 def finding_decision(finding: SimilarityFinding, stage: str) -> DecisionRequest:
@@ -72,11 +99,14 @@ class BaselineStage(Stage):
         review = (state.get("review") or {}).get("headline", "")
         if answers:  # HITL-3 answered: keep the decisions for the Revision Agent
             decisions = {key.removeprefix(FINDING_PREFIX): value for key, value in answers.items()}
-            return StageOutcome(summary=f"Recorded your decision on {len(decisions)} flagged passage(s). {review}",
+            n = len(decisions)
+            return StageOutcome(summary=baseline_summary(
+                                    f"Plagiarism: your decision recorded for {n} flagged passage{'s' if n != 1 else ''}",
+                                    review),
                                 update={"finding_decisions": decisions})
 
         version = await self._versions.get(state["current_version_id"])
-        ctx.status("Checking the paper for plagiarism / overlap with published work...")
+        ctx.status("Checking for plagiarism and running the council review (both at once)...")
         report, council = await asyncio.gather(
             self._similarity.check(await self._versions.read_manuscript(version), version.id),
             self._council.run(version, state, ctx),
@@ -86,7 +116,6 @@ class BaselineStage(Stage):
         update = {"similarity": report.model_dump(mode="json"), "review": council.state()}
         if report.flagged:
             return StageOutcome.ask([finding_decision(f, self.name) for f in report.flagged],
-                                    summary=f"{len(report.flagged)} passage(s) need your decision. {review}",
+                                    summary=baseline_summary(_plagiarism_line(report), review),
                                     update=update)
-        plagiarism = ("not run — " + " ".join(report.limitations)) if not report.available else "nothing flagged."
-        return StageOutcome(summary=f"Plagiarism check: {plagiarism} {review}", update=update)
+        return StageOutcome(summary=baseline_summary(_plagiarism_line(report), review), update=update)

@@ -105,6 +105,26 @@ class OpenRouterProvider(_LangChainProvider):
         return {"reasoning": {"max_tokens": max(budget, 256)}}
 
 
+class ClaudeCodeProvider(_LangChainProvider):
+    """Claude through the local Claude Code CLI (`claude -p`) — local testing only (app/llm/claude_code.py).
+
+    Its "API key" is the CLI command (settings.llm_api_key): there is no key, the CLI uses its own login.
+    """
+
+    provider_name = "Claude Code"
+    # starting the CLI and a long review take longer than an API call; never cut it off like a chained API model
+    min_timeout_seconds = 300
+
+    def __init__(self, api_key: str, model: str, gen: LLMGenerationConfig) -> None:
+        from app.llm.claude_code import ClaudeCodeChatModel
+
+        effort = gen.reasoning_effort if gen.reasoning_effort in ("low", "medium", "high") else None
+        super().__init__(model, ClaudeCodeChatModel(
+            command=api_key, model=model, effort=effort,
+            timeout_seconds=max(gen.timeout_seconds, self.min_timeout_seconds),
+        ))
+
+
 class FallbackProvider(AbstractLLMProvider):
     """Several providers tried in order (see app/llm/fallback.py); named after the first."""
 

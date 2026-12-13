@@ -15,10 +15,12 @@ from typing import Optional
 from app.config import Settings
 from app.llm.base import AbstractLLMProvider, LLMGenerationConfig
 from app.llm.providers import (
-    AnthropicProvider, FallbackProvider, GeminiProvider, GroqProvider, OpenAIProvider, OpenRouterProvider,
+    AnthropicProvider, ClaudeCodeProvider, FallbackProvider, GeminiProvider, GroqProvider, OpenAIProvider,
+    OpenRouterProvider,
 )
 
 _PROVIDERS: dict[str, type[AbstractLLMProvider]] = {
+    "claude_code": ClaudeCodeProvider,
     "groq": GroqProvider,
     "openai": OpenAIProvider,
     "anthropic": AnthropicProvider,

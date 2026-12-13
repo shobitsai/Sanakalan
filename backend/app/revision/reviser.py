@@ -30,7 +30,7 @@ from app.agent.instructions import ContentOperation
 from app.documents import Manuscript
 from app.requirements.parser import occurs_in
 from app.review.models import CouncilIssue, CriterionResult
-from app.revision.citations import CitationLookup
+from app.revision.citations import CitationLookup, same_title
 from app.revision.models import CITE_TOKEN, NotAddressed, PlannedEdit, ProposedEdit, RevisionProposal
 from app.revision.planner import RevisionPlanner
 from app.similarity import SimilarityFinding
@@ -269,15 +269,20 @@ class Reviser(RevisionAgent):
         if not entry.strip():
             raise ContentOpError(f"no bibliography entry could be made for “{finding.source_title}”")
         before = parts.read_part(m, ref)
+        cited = found.title if found else finding.source_title
         warnings = [] if found else [
             "The source could not be identified on Semantic Scholar: its entry is built from the title"
             + (" and link" if finding.source_url else "") + " only — complete it before submitting."]
+        if found and not same_title(found.title, finding.source_title):  # a web copy: cite the original paper
+            warnings.append(f"The passage matched a web copy of this paper (“{finding.source_title}”"
+                            + (f", {finding.source_url}" if finding.source_url else "")
+                            + ") — the reference cites the original paper instead.")
         op = ContentOperation(op="rewrite", part=ref.part, paragraph=ref.paragraph,
-                              instruction=f"Cite “{finding.source_title}” after the flagged passage")
+                              instruction=f"Cite “{cited}” after the flagged passage")
         return ProposedEdit(
             id="", source="plagiarism", addresses=[finding.id],
             issues=[f"{finding.part}: {finding.score:.0%} similar to “{finding.source_title}” — your choice: cite"],
-            title=f"Cited “{finding.source_title}” in {parts.label(m, ref)}", part=parts.label(m, ref),
+            title=f"Cited “{cited}” in {parts.label(m, ref)}", part=parts.label(m, ref),
             operation=op, before=before, after=insert_marker(before, finding.text), reference=entry.strip(),
             rationale="Adds the source to the references and cites it where its text is used, as you chose.",
             warnings=warnings,

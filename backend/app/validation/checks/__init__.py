@@ -10,7 +10,9 @@ from app.validation.checks.build import (
     OverfullBoxesCheck,
     UnresolvedReferencesCheck,
 )
-from app.validation.checks.citations import CitationStyleCheck, ReferencesCitedCheck
+from app.validation.checks.citations import (
+    CitationOrderCheck, CitationsResolveCheck, CitationStyleCheck, ReferencesCitedCheck,
+)
 from app.validation.checks.content import ContentPreservedCheck
 from app.validation.checks.front_matter import (
     AbstractCheck,
@@ -48,7 +50,8 @@ def default_checks() -> list[FormattingCheck]:
         # limits
         PageLimitCheck(), WordLimitCheck(), ReferenceLimitCheck(), FloatLimitCheck(),
         # citations & statements
-        CitationStyleCheck(), ReferencesCitedCheck(), MandatoryStatementsCheck(),
+        CitationStyleCheck(), CitationsResolveCheck(), ReferencesCitedCheck(), CitationOrderCheck(),
+        MandatoryStatementsCheck(),
         # content
         ContentPreservedCheck(),
     ]

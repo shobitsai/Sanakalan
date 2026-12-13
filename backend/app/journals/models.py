@@ -130,6 +130,8 @@ class LengthLimits(_Strict):
 class CitationRules(_Strict):
     style: Literal["numeric", "author-year"]
     reference_format: str = Field(description="e.g. 'IEEE', 'ACM', 'Harvard'")
+    order: Literal["appearance", "any"] = Field(
+        default="any", description="appearance: numbered in the order first cited (IEEE, Elsevier numbered)")
 
 
 class SubmissionRules(_Strict):

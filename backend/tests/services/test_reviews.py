@@ -32,7 +32,8 @@ async def test_the_baseline_is_reviewed_and_an_unchanged_text_is_not_reviewed_ag
     run = await _run_to_the_end(ws, session.id)
     assert [d.key for d in await ws.workflow.decisions(session.id, pending_only=True)] == ["approval.final"]
     baseline = run.stage("baseline")
-    assert baseline.status == StageStatus.COMPLETED and "Council score 4.0/5" in baseline.summary
+    assert baseline.status == StageStatus.COMPLETED
+    assert baseline.summary.startswith("Plagiarism: not run") and "· Council review: 4.0/5" in baseline.summary
 
     [report] = await ws.reviews.reviews(session.id)
     assert (report.version_id, report.run_id, report.overall, report.passed) == (original.id, run.id, 4.0, True)
@@ -59,6 +60,6 @@ async def test_failing_criteria_stop_the_run_at_final_validation(make_workspace)
     run = await _run_to_the_end(ws, session.id)
     [escalation] = await ws.workflow.decisions(session.id, pending_only=True)
     assert escalation.key == "final.escalate"  # no Revision Agent yet (Phase 5): the user decides
-    assert "review: Reused the review of V1" in escalation.reason and "Council score 3.5/5" in escalation.reason
+    assert "Council review: reused the review of V1" in escalation.reason and "3.5/5" in escalation.reason
     assert "literature and citations (2.0)" in escalation.reason and "reproducibility (1.0)" in escalation.reason
-    assert "review failed" in run.stage("final_validation").summary
+    assert "Council review failed" in run.stage("final_validation").summary

@@ -37,7 +37,9 @@ def build_revision_agent(settings: Settings) -> RevisionAgent:
     assistant = LLMContentAssistant(build_fast_provider(settings, LLMGenerationConfig(
         temperature=config.temperature, max_tokens=config.max_tokens, timeout_seconds=config.timeout_seconds,
         max_retries=config.max_retries)) or provider)
-    citations = SemanticScholarLookup(config.semantic_scholar_url) if config.citation_lookup else NoCitationLookup()
+    key = settings.semantic_scholar_api_key.get_secret_value() if settings.semantic_scholar_api_key else None
+    citations = (SemanticScholarLookup(config.semantic_scholar_url, api_key=key) if config.citation_lookup
+                 else NoCitationLookup())
     logger.info("Revision Agent: plans with %s; drafts with %s", provider.describe(), assistant.describe())
     return Reviser(LLMRevisionPlanner(provider, config.max_paper_chars), ContentEditor(assistant, config.context_chars),
                    assistant, citations, config.max_edits)

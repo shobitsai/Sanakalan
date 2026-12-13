@@ -46,7 +46,7 @@ from app.validation import (
 from app.versions import TEX, VersionStore
 from app.workflow.impact import impact
 from app.workflow.stages.base import Stage, StageContext, StageOutcome
-from app.workflow.stages.baseline import RETAIN, similarity_result
+from app.workflow.stages.baseline import RETAIN, council_line, similarity_result
 from app.workflow.stages.formatting import formatting_result
 from app.workflow.stages.review import CouncilCheck
 from app.workflow.state import STOP, WorkflowState, approved_overrides, options_of
@@ -54,6 +54,8 @@ from app.workflow.state import STOP, WorkflowState, approved_overrides, options_
 KEY = "final.escalate"
 ACCEPT, STOP_OPTION, REVERT = "accept", "stop", "revert"
 _LABEL = {LedgerStatus.PASSED: "passed", LedgerStatus.FAILED: "failed", LedgerStatus.SKIPPED: "not run"}
+# how each check family is named in summaries (the keys stay the ledger's family names)
+_NAME = {"formatting": "Formatting", "similarity": "Plagiarism", "review": "Council review"}
 
 
 class FinalValidationStage(Stage):
@@ -107,7 +109,7 @@ class FinalValidationStage(Stage):
         review = latest_result(results, CheckFamily.REVIEW) or (await self._council.run(version, state, ctx)).result
         families = {r.check_family.value: r for r in (formatting, similarity, review)}
         passed = all(r.status != LedgerStatus.FAILED for r in families.values())
-        overview = ", ".join(f"{name} {_LABEL[r.status]}{_how(r)}" for name, r in families.items())
+        overview = " · ".join(f"{_NAME.get(name, name)} {_LABEL[r.status]}{_how(r)}" for name, r in families.items())
         verdict = {"version_id": version.id, "passed": passed,
                    "families": {name: {"status": r.status.value, "summary": r.summary, "how": _how(r).strip(" ()")}
                                 for name, r in families.items()}}
@@ -125,7 +127,7 @@ class FinalValidationStage(Stage):
         if self._revision_available and content_failed and last_round_changed and rounds < max_rounds:
             return StageOutcome(summary=f"V{version.number}: {overview} — revision round {rounds + 1} of {max_rounds}.",
                                 goto="revision", update={"final_check": verdict, "revision_rounds": rounds + 1})
-        issues = "; ".join(f"{name}: {r.summary}" for name, r in families.items() if r.status == LedgerStatus.FAILED)
+        issues = "; ".join(_failed(name, r) for name, r in families.items() if r.status == LedgerStatus.FAILED)
         return StageOutcome.ask([DecisionRequest(
             key=KEY, stage=self.name, kind="choice",
             prompt=f"V{version.number} still has issues. How do you want to continue?",
@@ -164,7 +166,7 @@ class FinalValidationStage(Stage):
         if not passed:
             options.append(DecisionOption(id=STOP_OPTION, label="Stop and fix them myself",
                                           description="Edit in the chat or the LaTeX editor, then run the workflow again."))
-        issues = "; ".join(f"{name}: {r.summary}" for name, r in families.items() if r.status == LedgerStatus.FAILED)
+        issues = "; ".join(_failed(name, r) for name, r in families.items() if r.status == LedgerStatus.FAILED)
         return StageOutcome.ask([DecisionRequest(
             key=KEY, stage=self.name, kind="choice",
             prompt=(f"The council scores the revised V{version.number} {now:.1f}/5 — lower than {before:.1f} before "
@@ -247,6 +249,11 @@ class FinalValidationStage(Stage):
                 return parent, found
             parent_id = parent.parent_id
         return None
+
+
+def _failed(name: str, result: ValidationResult) -> str:
+    """'Plagiarism: 2 passage(s) need a decision.' / 'Council review: 2.8/5 — …' — a failed family, for reasons."""
+    return council_line(result.summary) if name == "review" else f"{_NAME.get(name, name)}: {result.summary}"
 
 
 def _how(result: ValidationResult) -> str:

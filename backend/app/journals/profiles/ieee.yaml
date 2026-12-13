@@ -30,6 +30,7 @@ requirements:
   citations:
     style: numeric
     reference_format: IEEE
+    order: appearance       # [1] is the first reference cited, [2] the next new one, …
   guidance:
     - The abstract is a single paragraph with no citations, footnotes or displayed equations.
     - Author names and affiliations use IEEEauthorblockN / IEEEauthorblockA.

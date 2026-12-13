@@ -33,6 +33,7 @@ requirements:
   citations:
     style: numeric
     reference_format: Elsevier (numbered)
+    order: appearance
   submission:
     line_numbers: true
   mandatory_statements:

@@ -34,6 +34,14 @@ dependencies = [
     "aiofiles>=24.0.0",
     "python-docx>=1.1",
     "pymupdf>=1.24",
+    # ── Plagiarism checker (plagiarism/, by K Rohit Reddy) ──
+    "httpx>=0.27.0",
+    "beautifulsoup4>=4.12.0",
+    "numpy>=1.26.0",
+    "torch>=2.3.0",                  # CPU build (see [tool.uv.sources])
+    "transformers>=4.41.0",
+    "adapters>=1.0.0",               # SPECTER2's proximity adapter
+    "sentence-transformers>=3.0.0",  # sentence-by-sentence comparison
 ]
 
 [dependency-groups]
@@ -46,3 +54,12 @@ dev = [
 [tool.uv]
 # An application, not a library: uv installs its dependencies, not the project itself.
 package = false
+
+# PyTorch's CPU-only wheels: the checker needs no GPU, and the default Linux wheels pull in ~3 GB of CUDA.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

@@ -32,6 +32,9 @@ class SimilarityReport(BaseModel):
     engine: str
     available: bool = Field(description="False when no engine is configured — the check did not run")
     similarity_index: Optional[float] = Field(default=None, description="Matched words ÷ checked words")
+    plagiarism_percent: Optional[float] = Field(
+        default=None, description="The engine's overall estimate (0-100), when it gives one")
+    summary: str = Field(default="", description="The engine's one- or two-sentence verdict, when it gives one")
     findings: list[SimilarityFinding] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
 

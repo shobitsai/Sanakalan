@@ -36,7 +36,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import AliasChoices, BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/ directory — used to resolve .env and relative paths no matter
@@ -44,7 +44,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BACKEND_DIR / ".env"
 
-LLMProviderName = Literal["groq", "openai", "anthropic", "gemini", "openrouter"]
+LLMProviderName = Literal["groq", "openai", "anthropic", "gemini", "openrouter", "claude_code"]
 
 
 # ════════════════════════════════════════════════════════════
@@ -76,6 +76,7 @@ class ProviderModels(BaseModel):
     anthropic: str = "claude-sonnet-5-5"
     gemini: str = "gemini-3.5-flash"  # 2.5 is no longer offered to new keys
     openrouter: str = "nvidia/nemotron-3.5-super-vl:free"  # the free Nemotron with tools + structured output
+    claude_code: str = "sonnet"  # an alias the Claude Code CLI resolves (sonnet | haiku | opus) or a full name
 
 
 class FastModel(BaseModel):
@@ -85,6 +86,18 @@ class FastModel(BaseModel):
     model: str = "gemini-3.5-flash-lite"
     fallbacks: list[LLMProviderName] = Field(default_factory=lambda: ["openrouter", "groq"])
     reasoning_effort: Optional[Literal["off", "low", "medium", "high"]] = "off"  # small edits need no thinking
+
+
+class ClaudeCodeSettings(BaseModel):
+    """Claude through the local Claude Code CLI (`claude -p`) — for local testing, off unless enabled.
+
+    Uses the CLI's own login (your Claude plan), so no API key; not for reported metrics (the model
+    version and limits are the plan's). Turn on with LLM__CLAUDE_CODE__ENABLED=true and pick it with
+    LLM__PROVIDER=claude_code / LLM__FAST__PROVIDER=claude_code.
+    """
+
+    enabled: bool = False
+    command: str = "claude"  # or a full path to claude(.exe / .cmd)
 
 
 class LLMSettings(BaseModel):
@@ -105,6 +118,7 @@ class LLMSettings(BaseModel):
     # output allowance — an empty answer is handed to the next model in the chain.
     reasoning_effort: Optional[Literal["off", "low", "medium", "high"]] = "medium"
     fast: FastModel = Field(default_factory=FastModel)
+    claude_code: ClaudeCodeSettings = Field(default_factory=ClaudeCodeSettings)
     temperature: float = 0.1
     max_tokens: int = 4096
     request_timeout_seconds: int = 120
@@ -308,9 +322,11 @@ class HumanisationSettings(BaseModel):
 class SimilaritySettings(BaseModel):
     """Plagiarism / novelty engine used by the workflow's baseline and final checks."""
 
-    # none = not configured yet (checks are recorded as skipped); register an adapter
-    # for the similarity-service in app/similarity/factory.py when its job API is ready
-    backend: Literal["none"] = "none"
+    # none: checks are recorded as skipped. checker: the plagiarism checker in plagiarism/
+    # (needs PLAGIARISM__SEMANTIC_SCHOLAR_API_KEY, ideally PLAGIARISM__TAVILY_API_KEY, and a
+    # logged-in Claude Code CLI — see plagiarism/UPSTREAM_README.md)
+    backend: Literal["none", "checker"] = "none"
+    timeout_seconds: float = 1200  # a full check took ~9 min on a laptop CPU (SPECTER2 encoding is most of it)
 
 
 class WorkspaceSettings(BaseModel):
@@ -371,6 +387,9 @@ class Settings(BaseSettings):
     anthropic_api_key: Optional[SecretStr] = None
     gemini_api_key: Optional[SecretStr] = None
     openrouter_api_key: Optional[SecretStr] = None
+    # reference lookups for "cite" decisions; the plagiarism checker's key is used when this one isn't set
+    semantic_scholar_api_key: Optional[SecretStr] = Field(default=None, validation_alias=AliasChoices(
+        "SEMANTIC_SCHOLAR_API_KEY", "PLAGIARISM__SEMANTIC_SCHOLAR_API_KEY"))
     database_url: Optional[SecretStr] = None
     minio_access_key: Optional[SecretStr] = None
     minio_secret_key: Optional[SecretStr] = None
@@ -399,6 +418,8 @@ class Settings(BaseSettings):
     def llm_api_key(self, provider: Optional[LLMProviderName] = None) -> Optional[str]:
         """Plain-text API key for the given (or active) provider, if set."""
         provider = provider or self.llm.provider
+        if provider == "claude_code":  # no key: the CLI uses its own login; "available" = turned on
+            return self.llm.claude_code.command if self.llm.claude_code.enabled else None
         secret: Optional[SecretStr] = getattr(self, f"{provider}_api_key")
         return secret.get_secret_value() if secret else None
 

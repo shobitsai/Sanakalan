@@ -8,9 +8,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# torch is the CPU build (torch==…+cpu), which only PyTorch's own index has
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
 COPY app ./app
+# the plagiarism checker (by K Rohit Reddy), used when SIMILARITY__BACKEND=checker
+COPY plagiarism ./plagiarism
 # database migrations (run by the compose `migrate` service: python -m app.db.migrate)
 COPY alembic.ini ./
 COPY alembic ./alembic

@@ -4,7 +4,9 @@ import pytest
 
 from app.documents.models import Section
 from app.validation.checks.build import CompilesCheck, MissingFilesCheck, OverfullBoxesCheck, UnresolvedReferencesCheck
-from app.validation.checks.citations import CitationStyleCheck, ReferencesCitedCheck
+from app.validation.checks.citations import (
+    CitationOrderCheck, CitationsResolveCheck, CitationStyleCheck, ReferencesCitedCheck,
+)
 from app.validation.checks.content import ContentPreservedCheck
 from app.validation.checks.front_matter import (
     AbstractCheck, AuthorsCheck, HighlightsCheck, KeywordsCheck, SubjectClassificationCheck, TitleCheck,
@@ -152,6 +154,39 @@ def test_citation_style(make_ctx, manuscript):
     assert finding.expected == "author-year"
     uncited = [s.model_copy(update={"content": "No citations here."}) for s in manuscript.sections]
     assert failures(ReferencesCitedCheck(), make_ctx(sections=uncited))
+
+
+def _cites(manuscript, *texts):
+    return [s.model_copy(update={"content": text}) for s, text in zip(manuscript.sections, texts)]
+
+
+def test_citations_point_to_real_references(make_ctx, manuscript):
+    refs = [f"Author {n}, Paper {n}, 2020." for n in range(1, 4)]
+    assert passes(CitationsResolveCheck(), make_ctx(references=refs, sections=_cites(manuscript, "As in [1]-[3].")))
+    [finding] = failures(CitationsResolveCheck(), make_ctx(
+        references=refs, sections=_cites(manuscript, "See [2, 4].", "Also [5–6] and [1].")))
+    assert finding.message == "[4], [5], [6] cited, but the list has 3."
+    # a year range in brackets is not a citation range
+    assert passes(CitationsResolveCheck(), make_ctx(references=refs, sections=_cites(manuscript, "From [1990-2020].")))
+
+
+def test_every_reference_is_cited(make_ctx, manuscript):
+    refs = [f"Author {n}, Paper {n}, 2020." for n in range(1, 5)]
+    [finding] = failures(ReferencesCitedCheck(), make_ctx(references=refs, sections=_cites(manuscript, "See [1], [3].")))
+    assert (finding.message, finding.actual) == ("[2], [4] are never cited in the text.", "2 of 4 cited")
+    keyed = [f"\\bibitem{{k{n}}} Author {n}." for n in range(1, 3)]
+    assert passes(ReferencesCitedCheck(), make_ctx(references=keyed, sections=_cites(manuscript, "As \\cite{k2,k1} show.")))
+
+
+def test_ieee_numbers_references_in_citation_order(make_ctx, manuscript):
+    refs = [f"Author {n}, Paper {n}, 2020." for n in range(1, 4)]
+    in_order = _cites(manuscript, "First [1], then [2] and [1].", "Last [3].")
+    assert passes(CitationOrderCheck(), make_ctx("ieee", references=refs, sections=in_order))
+    [finding] = failures(CitationOrderCheck(), make_ctx("ieee", references=refs,
+                                                        sections=_cites(manuscript, "First [1], then [3].", "[2].")))
+    assert finding.message.startswith("Reference [3] is first cited before [2]")
+    # generic and ACM papers may order their references another way (e.g. alphabetically)
+    assert not CitationOrderCheck().applies(make_ctx("generic", references=refs))
 
 
 def test_mandatory_statements(make_ctx, manuscript):

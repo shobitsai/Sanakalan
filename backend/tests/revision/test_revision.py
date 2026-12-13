@@ -217,6 +217,17 @@ async def test_a_source_that_cannot_be_identified_is_cited_from_its_title_with_a
     assert "could not be identified" in cite.warnings[0]
 
 
+async def test_a_web_copy_is_cited_as_the_original_paper_with_a_note():
+    finding = SimilarityFinding(id="f1", part="x", text="We forecast load.", score=1.0, method="exact",
+                                source_title="【DAILY READING】Forecasting Load | blog", source_url="https://blog/x")
+    lookup = FakeLookup(FoundSource(title="Forecasting Load", details="Authors: C. Writer; Title: Forecasting Load"))
+    reviser, _ = _reviser(FakePlanner(), lookup)
+    [cite] = (await reviser.propose(RevisionInput(manuscript=M, findings=[finding], decisions={"f1": "cite"}))).edits
+    assert cite.title.startswith("Cited “Forecasting Load” in")
+    assert cite.warnings == ["The passage matched a web copy of this paper (“【DAILY READING】Forecasting Load | blog”, "
+                             "https://blog/x) — the reference cites the original paper instead."]
+
+
 class FailingEditor(ContentEditor):
     def __init__(self) -> None:
         super().__init__(FakeAssistant(), 10_000)

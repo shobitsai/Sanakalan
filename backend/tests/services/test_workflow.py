@@ -234,11 +234,14 @@ async def test_flagged_passages_are_never_decided_by_autopilot(make_workspace):
     await _start(ws, session.id, autopilot=True)
     (finding,) = await ws.workflow.decisions(session.id, pending_only=True)
     assert (finding.key, finding.stage, finding.recommended) == ("finding:f1", "baseline", "rewrite")
+    baseline = (await ws.workflow.latest(session.id)).stage("baseline").summary
+    assert baseline.startswith("Plagiarism: 1 passage flagged — needs your decision · Council review: ")
     assert {r.check_family: r.status for r in await ws.workflow.ledger(session.id, original.id)}[
         CheckFamily.SIMILARITY] == LedgerStatus.FAILED
 
     await _decide(ws, session.id, {"finding:f1": "cite"})
     run = await ws.workflow.latest(session.id)
+    assert run.stage("baseline").summary.startswith("Plagiarism: your decision recorded for 1 flagged passage · ")
     assert run.stage("revision").summary.startswith("Not run")  # no revision model in these tests
     # the flagged passage is unchanged and was not kept as is → still open → the revision changed nothing → escalate
     assert await _pending_keys(ws, session.id) == ["final.escalate"]

@@ -45,8 +45,15 @@ def similarity_result(session_id: str, version_id: str, report: SimilarityReport
                                   # what final validation needs to know which findings are still open later
                                   # (and the source, so a re-check can compare a rewritten passage with it directly)
                                   "flagged": [{"id": f.id, "part": f.part, "text": f.text, "source_title": f.source_title,
-                                               "source_url": f.source_url, "source_text": f.source_text[:2000]}
-                                              for f in report.flagged]},
+                                               "source_url": f.source_url, "source_text": f.source_text[:2000],
+                                               "score": f.score, "method": f.method, "label": f.label}
+                                              for f in report.flagged],
+                                  # the plagiarism report: the verdict, what was searched and compared, what was not
+                                  "available": report.available, "verdict": report.summary,
+                                  "limitations": report.limitations,
+                                  "sources": [s.model_dump() for s in report.sources],
+                                  "sources_searched": report.sources_searched,
+                                  "sentences_checked": report.sentences_checked},
     )
 
 

@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { VersionChip } from "@/features/chat/version-chip";
 import { CouncilReportButton } from "@/features/workflow/council-report";
+import { PlagiarismReportButton } from "@/features/workflow/plagiarism-report";
 import { useReviews } from "@/hooks/use-sessions";
 import { cn } from "@/lib/utils";
 import type {
@@ -44,13 +45,22 @@ const COUNCIL_STAGES: Record<string, (reviews: ReviewSummary[]) => ReviewSummary
   final_validation: (reviews) => (reviews.length > 1 ? reviews[0] : undefined),  // a second one, if the text changed
 };
 
-function StageRow({ stage, versions, sessionId, reviews }: {
+// the stages that check plagiarism, and the version each one checks
+const PLAGIARISM_STAGES: Record<string, (run: WorkflowRun) => string | null | undefined> = {
+  baseline: (run) => run.base_version_id,  // the paper the run started from
+  final_validation: (run) => run.stages.find((s) => s.name === "formatting")?.version_id,  // the candidate
+};
+
+function StageRow({ stage, run, versions, sessionId, reviews }: {
   stage: StageRecord;
+  run: WorkflowRun;
   versions: DocumentVersion[];
   sessionId: string;
   reviews: ReviewSummary[];
 }) {
-  const review = stage.status !== "pending" ? COUNCIL_STAGES[stage.name]?.(reviews) : undefined;
+  const started = stage.status !== "pending";
+  const review = started ? COUNCIL_STAGES[stage.name]?.(reviews) : undefined;
+  const checked = started ? PLAGIARISM_STAGES[stage.name]?.(run) : undefined;
   const { icon: Icon, className } = STAGE_ICON[stage.status];
   const quiet = stage.status === "pending" || stage.status === "skipped";
   return (
@@ -65,9 +75,10 @@ function StageRow({ stage, versions, sessionId, reviews }: {
           {stage.runs > 1 && <span className="font-mono text-[10px] text-muted-foreground">×{stage.runs}</span>}
         </p>
         {stage.summary && <p className="text-xs text-muted-foreground">{stage.summary}</p>}
-        {(stage.version_id || review) && (
+        {(stage.version_id || review || checked) && (
           <div className="flex flex-wrap items-center gap-2">
             {stage.version_id && <VersionChip versionId={stage.version_id} versions={versions} />}
+            {checked && <PlagiarismReportButton sessionId={sessionId} versionId={checked} versions={versions} />}
             {review && <CouncilReportButton sessionId={sessionId} review={review} versions={versions} />}
           </div>
         )}
@@ -115,7 +126,8 @@ export function WorkflowTimeline({ run, versions, onStop, stopping }: {
       </summary>
       <ol className="space-y-3 border-t px-4 py-3">
         {run.stages.map((stage) => (
-          <StageRow key={stage.name} stage={stage} versions={versions} sessionId={run.session_id} reviews={reviews} />
+          <StageRow key={stage.name} stage={stage} run={run} versions={versions} sessionId={run.session_id}
+            reviews={reviews} />
         ))}
       </ol>
       {run.outcome && !active && <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{run.outcome}</p>}

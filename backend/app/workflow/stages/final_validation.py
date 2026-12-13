@@ -235,7 +235,10 @@ class FinalValidationStage(Stage):
                    + (f", {len(still_open)} earlier one(s) still open." if still_open else "."))
         return await self._ledger.add_result(partial.model_copy(update={
             "status": status, "summary": summary,
-            "details": {**partial.details, **base, "checked_parts": list(change.wording), "flagged": flagged}}))
+            "details": {**partial.details, **base, "checked_parts": list(change.wording), "flagged": flagged,
+                        # the sources the changed parts were also compared with directly (see below)
+                        "earlier_sources": sorted({f["source_title"] for f in checked.details.get("flagged", [])
+                                                   if f.get("source_title") and decisions.get(f["id"]) != RETAIN})}}))
 
     async def _compare_with_flagged_sources(self, report, manuscript, version, wording, checked, decisions):
         """Searching again may not find the source of a reworded copy: compare the changed parts directly with

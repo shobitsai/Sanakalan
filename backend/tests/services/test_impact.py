@@ -180,3 +180,4 @@ async def test_a_reworded_copy_is_compared_with_the_source_it_was_flagged_agains
     similarity = await _result(ws, session.id, run.stage("formatting").version_id, CheckFamily.SIMILARITY)
     assert similarity.status == LedgerStatus.FAILED
     assert [f["text"] for f in similarity.details["flagged"]] == ["We cache video at the edge."]
+    assert similarity.details["earlier_sources"] == ["Edge Survey"]

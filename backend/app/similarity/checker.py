@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from app.documents import Manuscript
-from app.similarity.models import FlaggedSource, SimilarityFinding, SimilarityReport
+from app.similarity.models import CheckedSource, FlaggedSource, SimilarityFinding, SimilarityReport
 from app.similarity.ports import SimilarityEngine
 
 logger = logging.getLogger(__name__)
@@ -208,10 +208,15 @@ def _to_report(report: Any, parts: list[_Part], references: list[str]) -> Simila
     limitations = []
     if not report.verified_sources and not report.tier1_matches:
         limitations.append("No candidate sources were found, so nothing could be compared.")
+    sources = [CheckedSource(title=s.matched_paper_title, url=s.matched_paper_url,
+                             score=min(1.0, max(0.0, round(s.similarity_score, 3))), flagged=s.is_flagged,
+                             verdict=s.verdict, reasoning=s.ai_reasoning, full_text_checked=s.full_text_checked)
+               for s in report.verified_sources[:20]]
     return SimilarityReport(
         engine=ENGINE, available=True, similarity_index=round(report.text_match_percent / 100, 4),
         plagiarism_percent=report.plagiarism_percent, summary=report.final_judgement,
-        findings=sorted(findings.values(), key=lambda f: -f.score), limitations=limitations)
+        findings=sorted(findings.values(), key=lambda f: -f.score), limitations=limitations, sources=sources,
+        sources_searched=dict(report.sources_searched), sentences_checked=report.sentences_checked or None)
 
 
 def _cited(title: str, references: list[str]) -> bool:

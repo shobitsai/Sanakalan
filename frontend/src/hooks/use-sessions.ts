@@ -75,6 +75,13 @@ export function useReview(sessionId: string, reviewId: string | null) {
   return { report: data, error, isLoading };
 }
 
+/** The latest plagiarism check recorded for one version (from its validation ledger), if any. */
+export function usePlagiarismCheck(sessionId: string, versionId: string | null) {
+  const { data } = useSWR(versionId ? keys.ledger(sessionId, versionId) : null,
+    () => workflowApi.ledger(sessionId, versionId as string));
+  return data?.filter((r) => r.check_family === "similarity").at(-1);
+}
+
 /** Re-fetch every view of a session (after a run step, an upload, a recompile …). */
 export async function refreshSession(sessionId: string): Promise<void> {
   await Promise.all([
@@ -87,6 +94,7 @@ export async function refreshSession(sessionId: string): Promise<void> {
     mutate(keys.decisionLog(sessionId)),
     mutate(keys.requirements(sessionId)),
     mutate(keys.reviews(sessionId)),
+    mutate((key) => Array.isArray(key) && key[0] === "ledger" && key[1] === sessionId),
     mutate(keys.sessions),
   ]);
 }

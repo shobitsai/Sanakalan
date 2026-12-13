@@ -63,6 +63,9 @@ async def test_flagged_sentences_become_findings_in_the_part_they_are_in():
     # the source is in the paper's references: cited, but too close — the author may just need quotes
     assert {f.label for f in report.findings} == {"cited_too_close"} and len(report.flagged) == 2
     assert "Method\n" + COPIED in analyze.texts[0]
+    # every source compared is kept for the plagiarism report, flagged or not
+    assert [(s.title, s.flagged, s.verdict) for s in report.sources] == [
+        ("Deep Residual Learning for Image Recognition", True, "copied"), ("An unrelated survey", False, "related")]
 
 
 async def test_a_re_check_sends_only_the_changed_parts_with_the_title_and_abstract_for_context():

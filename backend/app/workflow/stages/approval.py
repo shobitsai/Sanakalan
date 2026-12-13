@@ -41,6 +41,7 @@ class ApprovalStage(Stage):
                 options=[DecisionOption(id=APPROVE, label="Approve as final"),
                          DecisionOption(id=NOT_YET, label="Not yet")],
                 recommended=None if with_issues else APPROVE, allow_skip=False, autopilot=False,
+                context={"version_id": candidate.id},  # the app shows this version's plagiarism and council reports
             )], summary=f"Waiting for your approval of V{candidate.number}.")
 
         if answers.get(KEY) != APPROVE:

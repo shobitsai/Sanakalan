@@ -8,7 +8,7 @@ The detection itself is the plagiarism checker in plagiarism/ (by K Rohit Reddy)
 app/similarity/checker.py maps its report onto these models.
 """
 
-from app.similarity.models import FlaggedSource, SimilarityFinding, SimilarityReport
+from app.similarity.models import CheckedSource, FlaggedSource, SimilarityFinding, SimilarityReport
 from app.similarity.ports import SimilarityEngine
 
-__all__ = ["FlaggedSource", "SimilarityEngine", "SimilarityFinding", "SimilarityReport"]
+__all__ = ["CheckedSource", "FlaggedSource", "SimilarityEngine", "SimilarityFinding", "SimilarityReport"]

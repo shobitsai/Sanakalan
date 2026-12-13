@@ -4,6 +4,9 @@ import { Scale } from "lucide-react";
 import { useState } from "react";
 
 import { EditDiff } from "@/features/chat/edit-diffs";
+import { CouncilReportButton } from "@/features/workflow/council-report";
+import { PlagiarismReportButton } from "@/features/workflow/plagiarism-report";
+import { useReviews, useSession } from "@/hooks/use-sessions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -22,6 +25,20 @@ interface Props {
  * questions, accepting open issues, and the final approval.
  * Required decisions must be answered; the rest may be skipped.
  */
+/** On the final approval: both reports on the version to approve — the plagiarism check and the council's review. */
+function ApprovalReports({ decision }: { decision: Decision }) {
+  const { versions } = useSession(decision.session_id);
+  const review = useReviews(decision.session_id).find((r) => r.run_id === decision.run_id);  // newest first
+  const versionId = decision.context.version_id;
+  if (!versionId && !review) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {versionId && <PlagiarismReportButton sessionId={decision.session_id} versionId={versionId} versions={versions} />}
+      {review && <CouncilReportButton sessionId={decision.session_id} review={review} versions={versions} />}
+    </div>
+  );
+}
+
 /** A Revision Agent edit as the user reviews it: the word diff, warnings and any reference it adds. */
 function ProposedEdit({ decision }: { decision: Decision }) {
   const { part = "", before = "", after = "", reference = "", warnings = "" } = decision.context ?? {};
@@ -71,6 +88,7 @@ export function DecisionCard({ decisions, stages, onDecide, busy }: Props) {
               <p className="rounded-lg bg-muted px-3 py-2 text-xs whitespace-pre-wrap text-muted-foreground">{decision.reason}</p>
             )}
             {decision.kind === "review_diff" && <ProposedEdit decision={decision} />}
+            {decision.key === "approval.final" && <ApprovalReports decision={decision} />}
             {decision.kind === "text" ? (
               <Textarea
                 value={answers[decision.id] ?? ""}

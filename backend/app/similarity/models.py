@@ -36,6 +36,17 @@ class FlaggedSource(BaseModel):
     text: str = Field(default="", description="The source's matching passage(s)")
 
 
+class CheckedSource(BaseModel):
+    """A source the engine compared with the paper — shown in the plagiarism report."""
+    title: str
+    url: Optional[str] = None
+    score: float = Field(ge=0, le=1, description="How similar the source is to the paper overall")
+    flagged: bool = False
+    verdict: Optional[str] = Field(default=None, description="copied | paraphrased | same_idea | related | unrelated")
+    reasoning: Optional[str] = Field(default=None, description="Why the overlap exists, in the engine's words")
+    full_text_checked: bool = False
+
+
 class SimilarityReport(BaseModel):
     engine: str
     available: bool = Field(description="False when no engine is configured — the check did not run")
@@ -45,6 +56,9 @@ class SimilarityReport(BaseModel):
     summary: str = Field(default="", description="The engine's one- or two-sentence verdict, when it gives one")
     findings: list[SimilarityFinding] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    sources: list[CheckedSource] = Field(default_factory=list, description="Sources compared, most serious first")
+    sources_searched: dict[str, int] = Field(default_factory=dict, description="Candidates found per search")
+    sentences_checked: Optional[int] = Field(default=None, description="Sentences of the paper compared")
 
     @property
     def flagged(self) -> list[SimilarityFinding]:
